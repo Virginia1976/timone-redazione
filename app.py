@@ -52,6 +52,8 @@ PALINSESTI_PASSWORD   = os.environ.get('PALINSESTI_PASSWORD', 'palinsesti')
 
 _attivi_raw = os.environ.get('TIMONI_ATTIVI', '')
 TIMONI_ATTIVI = [t.strip() for t in _attivi_raw.split(',') if t.strip()] if _attivi_raw else []
+# TIMONI_ATTIVI=nessuno → servizio sospeso per tutti tranne l'admin (pagina sospeso.html, API bloccate)
+SERVIZIO_SOSPESO = TIMONI_ATTIVI == ['nessuno']
 
 DATA_DIR        = pathlib.Path(__file__).parent / 'data'
 DATA_DIR.mkdir(exist_ok=True)
@@ -346,6 +348,10 @@ def require_login():
         if request.is_json or not request.accept_mimetypes.accept_html:
             return jsonify({'error': 'non autenticato'}), 401
         return redirect(url_for('login'))
+    if SERVIZIO_SOSPESO and session.get('ruolo') != 'admin':
+        if request.is_json or not request.accept_mimetypes.accept_html or request.path.startswith('/api/'):
+            return jsonify({'error': 'servizio sospeso'}), 503
+        return render_template('sospeso.html'), 503
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -1372,6 +1378,10 @@ def tif_mtime():
 
         out = {c: None for c in codici}
         new_set: set[str] = set()
+        # Codici _scont che hanno ANCHE un .tif con lo stesso nome (es. DipiùTV lun_3c_scont.tif,
+        # mer_3b_scont.tif: voluti). La data del .tif non deve coprire quella del PSD/JPG:
+        # alla fine si prende la più recente tra le due.
+        tif_scont: dict[str, int] = {}
         try:
             with os.scandir(cartella) as it:
                 for entry in it:
@@ -1380,7 +1390,11 @@ def tif_mtime():
                     c = tif_exact.get(name_lc)
                     if c is not None:
                         try:
-                            out[c] = round(entry.stat(follow_symlinks=False).st_mtime)
+                            mt = round(entry.stat(follow_symlinks=False).st_mtime)
+                            if '_scont' in c.lower():
+                                tif_scont[c] = mt
+                            else:
+                                out[c] = mt
                         except OSError:
                             pass
                         continue
@@ -1408,6 +1422,8 @@ def tif_mtime():
                             break
         except OSError:
             pass
+        for c, mt in tif_scont.items():
+            out[c] = mt if out[c] is None else max(out[c], mt)
         return out, list(new_set)
 
     result: dict[str, int | None] = {}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timoni — Servizio sospeso</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #f0f2f7; min-height: 100vh;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+.card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 20px;
+  padding: 40px 36px; width: 100%; max-width: 420px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.08);
+}
+.logo { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; }
+.logo svg { width: 44px; height: 44px; color: #94a3b8; flex-shrink: 0; }
+.logo-title { font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: #94a3b8; }
+h1 { font-size: 22px; font-weight: 800; color: #1e293b; letter-spacing: -.02em; margin-bottom: 12px; }
+p { font-size: 15px; line-height: 1.55; color: #475569; margin-bottom: 10px; }
+form { margin-top: 24px; }
+button {
+  width: 100%; padding: 12px; border-radius: 10px;
+  background: #fff; color: #64748b; font-size: 14px; font-weight: 700;
+  border: 1.5px solid #e2e8f0; cursor: pointer; transition: border-color .15s, color .15s;
+}
+button:hover { border-color: #FF6B35; color: #FF6B35; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+      <circle cx="50" cy="50" r="37" fill="none" stroke="currentColor" stroke-width="7"/>
+      <line x1="50" y1="17" x2="50" y2="39" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="76.2" y1="23.8" x2="57.3" y2="42.7" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="83" y1="50" x2="61" y2="50" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="76.2" y1="76.2" x2="57.3" y2="57.3" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="50" y1="83" x2="50" y2="61" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="23.8" y1="76.2" x2="42.7" y2="57.3" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="17" y1="50" x2="39" y2="50" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <line x1="23.8" y1="23.8" x2="42.7" y2="42.7" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/>
+      <circle cx="50" cy="6" r="6"/><circle cx="81" cy="19" r="6"/>
+      <circle cx="94" cy="50" r="6"/><circle cx="81" cy="81" r="6"/>
+      <circle cx="50" cy="94" r="6"/><circle cx="19" cy="81" r="6"/>
+      <circle cx="6" cy="50" r="6"/><circle cx="19" cy="19" r="6"/>
+      <circle cx="50" cy="50" r="11"/>
+      <circle cx="50" cy="50" r="5" fill="white"/>
+    </svg>
+    <span class="logo-title">Timoni</span>
+  </div>
+  <h1>Servizio sospeso</h1>
+  <p>L'applicazione Timoni non è al momento disponibile.</p>
+  <form method="post" action="/logout">
+    <button type="submit">Esci</button>
+  </form>
+</div>
+</body>
+</html>

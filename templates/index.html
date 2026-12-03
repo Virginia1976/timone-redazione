@@ -6395,7 +6395,20 @@ async function checkMtimes(cartella) {
       const init = _initialMtimes[codice];
       if (init === undefined) { diagGrigio(`${codice} senza riferimento, preso ${mtime}`); _initialMtimes[codice] = mtime; return; }
       if (mtime === null) {
-        if (init !== null) { diagGrigio(`${codice} non trovato (era ${init})`); _initialMtimes[codice] = null; }
+        if (init !== null) {
+          // Canvas (.tif): durante il salvataggio il file sparisce per un attimo.
+          // Teniamo l'ora nota, così quando ricompare scatta 'modificato' e la riga va in grigio.
+          // Scontorni: comportamento invariato (sparizione = file tolto, ricomparsa = 'comparso').
+          const rowNull = currentRows.find(r => r.codice === codice);
+          if (rowNull && !isScont(rowNull)) {
+            if (!_diagVisti.has(`${codice}|null|${init}`)) {
+              _diagVisti.add(`${codice}|null|${init}`);
+              diagGrigio(`${codice} non trovato, tengo riferimento ${init}`);
+            }
+          } else {
+            diagGrigio(`${codice} non trovato (era ${init})`); _initialMtimes[codice] = null;
+          }
+        }
         return;
       }
 
@@ -7286,7 +7299,6 @@ async function initRuolo() {
 function canOpenTif() { return _ruolo === 'editor' || _ruolo === 'admin'; }
 
 function isTimoneAttivo(id) {
-  if (id === 'tvmia') return true;
   const meta = TIMONI_META[id];
   if (meta?.tipo === 'cover') return isTimoneAttivo(meta.parent);
   return _timoniAttivi.length === 0 || _timoniAttivi.includes(id);
@@ -7316,7 +7328,7 @@ function mostraParoleMenu(row, tr, btn) {
   if (!row.personaggio) { showStatus('Inserisci prima il personaggio', 'warn'); return; }
   _scontRow = row; _scontTr = tr; _scontBtn = btn;
   const menu  = document.getElementById('scontParoleMenu');
-  const _PART = new Set(['de','di','del','della','degli','dei','dello','lo','la','le','dal','dalla','dai','dalle','van','von','san','santa','d\'']);
+  const _PART = new Set(['da','de','di','del','della','degli','dei','dello','lo','la','le','dal','dalla','dai','dalle','van','von','san','santa','d\'']);
   const _wds = row.personaggio.trim().split(/\s+/);
   const _grps = [];
   for (let _i = 0; _i < _wds.length; _i++) {

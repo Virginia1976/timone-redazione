@@ -970,6 +970,21 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .btn-canvas-trigger .btn-foto-chevron { font-size: 9px; opacity: .6; }
 .canvas-menu .rfm-item { font-size: 13px; font-weight: 500; color: var(--text); background: none; border: none; width: 100%; text-align: left; cursor: pointer; }
 .canvas-menu .rfm-item:hover { background: #ecfdf5; }
+/* Canvas righe espanse (admin only) */
+.btn-canvas-tutti {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 6px; border: 2px solid #10b981;
+  background: var(--card); font-size: 12px; font-weight: 600;
+  color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.btn-canvas-tutti:hover { background: #ecfdf5; border-color: #059669; }
+.btn-canvas-tutti:disabled { opacity: .5; cursor: wait; }
+.btn-canvas-tutti .btn-foto-chevron { font-size: 9px; opacity: .6; }
+.canvas-tutti-esito {
+  margin-top: 3px; font-size: 10px; font-weight: 600; color: #047857;
+  background: #ecfdf5; border-radius: 4px; padding: 1px 4px;
+  word-break: break-all; line-height: 1.3;
+}
 .canvas-confirm-overlay {
   position: fixed; inset: 0; z-index: 10000; display: none;
   align-items: center; justify-content: center; background: rgba(0,0,0,.45);
@@ -2107,6 +2122,12 @@ body.sola-lettura .btn-copy-col { display: none; }
 </div>
 <!-- ── Salva su canvas dropdown (admin only) ─────────────────────────────────── -->
 <div id="canvasMenu" class="ricerca-foto-menu canvas-menu">
+  <button class="rfm-item" data-tipo="nome">Nome</button>
+  <button class="rfm-item" data-tipo="titolo">Titolo</button>
+  <button class="rfm-item" data-tipo="avanzata">Avanzata</button>
+</div>
+<!-- ── Canvas righe espanse dropdown (admin only, separato da #canvasMenu) ───── -->
+<div id="canvasTuttiMenu" class="ricerca-foto-menu canvas-menu">
   <button class="rfm-item" data-tipo="nome">Nome</button>
   <button class="rfm-item" data-tipo="titolo">Titolo</button>
   <button class="rfm-item" data-tipo="avanzata">Avanzata</button>
@@ -4676,8 +4697,14 @@ function renderTable() {
     const hiddenCount = currentRows.filter(r => !r._separator && r.nascosta).length;
     if (hiddenCount > 0) secActions.appendChild(_makeScopriTuttoBtn());
     if (!currentWeek?.chiusa) secActions.appendChild(_makeCopiaBtn(isGiornoView ? null : hasSeparator ? part1Rows : null));
+    // Canvas righe espanse (admin): NuovoTV/DipiùTV → solo parte superiore; altrove tutto il timone
+    if (_ruolo === 'admin') {
+      const soloParte1 = hasSeparator && !isGiornoView && ['nuovotv', 'dipiutv'].includes(currentTimone);
+      secActions.appendChild(_makeCanvasTuttiBtn(soloParte1 ? 'parte1' : 'tutto', groupField));
+    }
     updateAdminBar();
     buildChannelGroupView(channelsCont, groupField);
+    if (_ruolo === 'admin') _applicaEsitiCanvasTutti();
     if (_ruolo === 'palinsesti') _applyReadOnly();
     return;
   }
@@ -5393,6 +5420,10 @@ function buildChannelGroupView(container, groupField = 'canale') {
           if (!currentWeek?.chiusa) sepActions.appendChild(_makeCopiaPersonaggiBtn(part2NoSky, ' (esclusi Sky)'));
         } else {
           if (!currentWeek?.chiusa) sepActions.appendChild(_makeCopiaBtn(part2Rows));
+        }
+        // Canvas righe espanse delle faccette (admin, solo NuovoTV/DipiùTV)
+        if (_ruolo === 'admin' && ['nuovotv', 'dipiutv'].includes(currentTimone)) {
+          sepActions.appendChild(_makeCanvasTuttiBtn('parte2', groupField));
         }
         sep.appendChild(sepActions);
       }
@@ -6115,6 +6146,161 @@ async function salvaSuCanvas(row, tipo) {
     else showStatus(`Non salvata: ${r.motivo}`, 'warn');
   } catch {
     showStatus('Server archivio non raggiungibile', 'warn');
+  }
+}
+
+// ── Canvas righe espanse (admin only) ────────────────────────────────────────
+// Codice separato: NON usa né modifica salvaSuCanvas, #canvasMenu, chiediConfermaCanvas, Arch.
+// Salva senza anteprima, una riga alla volta, solo righe espanse e non grigie.
+// Esito visibile solo sulle righe salvate (nome foto), mai nei dati del timone.
+let _canvasTuttiParte  = null;   // 'parte1' | 'parte2' | 'tutto'
+let _canvasTuttiField  = 'canale';
+let _canvasTuttiInCorso = false;
+let _canvasTuttiEsiti  = new Map(); // codice → nomeFile (solo per la vista corrente)
+let _canvasTuttiVista  = '';
+
+function _canvasTuttiVistaKey() {
+  return `${storageKey() || ''}|${currentWeek?.week_id || ''}`;
+}
+
+function _makeCanvasTuttiBtn(parte, groupField) {
+  const btn = document.createElement('button');
+  btn.className = 'btn-canvas-tutti';
+  btn.title = 'Salva su canvas, senza anteprima, tutte le righe espanse (salta le grigie)';
+  btn.innerHTML = '🖼 Canvas righe espanse <span class="btn-foto-chevron">▾</span>';
+  btn.disabled = _canvasTuttiInCorso;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (_ruolo !== 'admin' || _canvasTuttiInCorso) return;
+    _canvasTuttiParte = parte;
+    _canvasTuttiField = groupField;
+    const menu = document.getElementById('canvasTuttiMenu');
+    const cartella = getCartellaArchivio();
+    menu.querySelectorAll('.rfm-item').forEach(b => {
+      b.disabled = !cartella;
+      b.title = cartella ? '' : 'Seleziona prima la cartella archivio';
+    });
+    menu.classList.add('show');
+    _posizionaMenu(menu, btn);
+  });
+  return btn;
+}
+
+document.querySelectorAll('#canvasTuttiMenu .rfm-item').forEach(b => {
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('canvasTuttiMenu').classList.remove('show');
+    if (!_canvasTuttiParte) return;
+    salvaCanvasRigheEspanse(_canvasTuttiParte, _canvasTuttiField, b.dataset.tipo);
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#canvasTuttiMenu') && !e.target.closest('.btn-canvas-tutti'))
+    document.getElementById('canvasTuttiMenu')?.classList.remove('show');
+});
+
+function _righeCanvasTutti(parte, groupField) {
+  const { part1Rows, part2Rows } = getGroupedParts();
+  const base = parte === 'parte1' ? part1Rows
+             : parte === 'parte2' ? part2Rows
+             : currentRows.filter(r => !r._separator);
+  return base.filter(r =>
+    r.codice &&
+    !r.nascosta &&
+    r[groupField] && expandedChannels.has(r[groupField]) &&
+    r.colore !== 'grigio'
+  );
+}
+
+function _trPerCodice(codice) {
+  const cont = document.getElementById('channelsContainer');
+  const img = cont?.querySelector(`img.codice-thumb[data-codice="${CSS.escape(codice)}"]`)
+           || cont?.querySelector(`img.codice-thumb[data-codice="${CSS.escape(codice + '_NEW')}"]`);
+  return img?.closest('tr') || null;
+}
+
+function _mostraEsitoCanvasTutti(codice, nomeFile) {
+  const tr = _trPerCodice(codice);
+  const td = tr?.querySelector('td.td-codice');
+  if (!td) return;
+  let el = td.querySelector('.canvas-tutti-esito');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'canvas-tutti-esito';
+    td.appendChild(el);
+  }
+  el.textContent = '🖼 ' + nomeFile;
+  el.title = 'Foto salvata sulla canvas: ' + nomeFile;
+}
+
+// Richiamata dopo ogni render della vista a card: ripristina le scritte della vista
+// corrente; se è cambiato giorno/timone/settimana le dimentica.
+function _applicaEsitiCanvasTutti() {
+  if (_ruolo !== 'admin') return;
+  const vista = _canvasTuttiVistaKey();
+  if (vista !== _canvasTuttiVista) { _canvasTuttiEsiti = new Map(); _canvasTuttiVista = vista; return; }
+  _canvasTuttiEsiti.forEach((nomeFile, codice) => _mostraEsitoCanvasTutti(codice, nomeFile));
+}
+
+async function salvaCanvasRigheEspanse(parte, groupField, tipo) {
+  if (_ruolo !== 'admin' || _canvasTuttiInCorso) return;
+  const cartella = getCartellaArchivio();
+  if (!cartella) { showStatus('Seleziona la cartella archivio', 'warn'); return; }
+  const righe = _righeCanvasTutti(parte, groupField);
+  if (!righe.length) { showStatus('Nessuna riga espansa da salvare', 'warn'); return; }
+
+  // Fotografia dello stato all'avvio: se si cambia giorno/timone ci si ferma
+  const myNavGen      = _navGen;
+  const vista         = _canvasTuttiVistaKey();
+  const cartellaNum   = getCartella() || '';
+  if (vista !== _canvasTuttiVista) { _canvasTuttiEsiti = new Map(); _canvasTuttiVista = vista; }
+
+  _canvasTuttiInCorso = true;
+  document.querySelectorAll('.btn-canvas-tutti').forEach(b => { b.disabled = true; });
+  let salvate = 0;
+  try {
+    for (let i = 0; i < righe.length; i++) {
+      if (myNavGen !== _navGen || _canvasTuttiVistaKey() !== vista) {
+        showStatus(`Canvas righe espanse interrotto (cambio pagina): ${salvate} salvate`, 'warn');
+        return;
+      }
+      const row = righe[i];
+      showStatus(`Canvas righe espanse… ${i + 1}/${righe.length}`, 'info');
+      const payload = {
+        cartellaArchivio: cartella,
+        cartellaNumero:   cartellaNum,
+        codice:           row.codice      || '',
+        titolo:           row.titolo      || '',
+        personaggio:      row.personaggio || '',
+        stagione:         row.stagione    || '',
+        anno:             row.anno        || '',
+        tipoProgramma:    row.tipo        || '',
+        tipo,
+      };
+      let r;
+      try {
+        r = await fetch(`${ARCHIVIO_ADMIN_URL}/salva_su_canvas`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }).then(res => res.json());
+      } catch {
+        showStatus(`Server archivio non raggiungibile: ${salvate} salvate`, 'warn');
+        return;
+      }
+      if (r?.ok && r.nomeFile) {
+        salvate++;
+        if (myNavGen === _navGen && _canvasTuttiVistaKey() === vista) {
+          _canvasTuttiEsiti.set(row.codice, r.nomeFile);
+          _mostraEsitoCanvasTutti(row.codice, r.nomeFile);
+        }
+      }
+    }
+    showStatus(`Canvas righe espanse: ${salvate} salvate`, salvate ? 'ok' : 'info');
+  } finally {
+    _canvasTuttiInCorso = false;
+    document.querySelectorAll('.btn-canvas-tutti').forEach(b => { b.disabled = false; });
   }
 }
 

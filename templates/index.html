@@ -980,6 +980,8 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .btn-canvas-tutti:hover { background: #ecfdf5; border-color: #059669; }
 .btn-canvas-tutti:disabled { opacity: .5; cursor: wait; }
 .btn-canvas-tutti .btn-foto-chevron { font-size: 9px; opacity: .6; }
+.admin-canvas-slot { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-canvas-slot:empty { display: none; }
 .canvas-tutti-esito {
   margin-top: 3px; font-size: 10px; font-weight: 600; color: #047857;
   background: #ecfdf5; border-radius: 4px; padding: 1px 4px;
@@ -2002,6 +2004,7 @@ body.sola-lettura .btn-copy-col { display: none; }
     </select>
     <button id="adminWatcherToggle" class="btn-watcher-toggle" onclick="adminWatcherClick()">▶ Avvia</button>
     <span id="adminWatcherStatus" class="admin-watcher-status"></span>
+    <span id="adminCanvasSlot" class="admin-canvas-slot"></span>
   </div>
   <!-- Cover inline panel (Nuovo / Dipiu / Diva e Donna) -->
   <div id="coverInlinePanel" style="display:none">
@@ -4435,7 +4438,41 @@ function renderCoverPanel() {
         inp.placeholder = i === 0 ? 'Titolo…' : 'Personaggio…';
         inp.disabled = chiusa;
         inp.addEventListener('input', () => { row[field] = inp.value; scheduleCoverSave(); });
-        td.appendChild(inp); tr.appendChild(td);
+
+        // Tastini copia/incolla della singola cella (come nei timoni normali)
+        const wrap = document.createElement('div');
+        wrap.className = 'cell-copy-wrap';
+        wrap.style.alignItems = 'center';
+
+        const btnC = document.createElement('button');
+        btnC.className = 'btn-copy-cell';
+        btnC.title = 'Copia';
+        btnC.innerHTML = COPY_SVG;
+        btnC.addEventListener('mousedown', e => {
+          e.preventDefault();
+          copiaCella(row[field] || '');
+        });
+
+        const btnP = document.createElement('button');
+        btnP.className = 'btn-copy-cell';
+        btnP.title = 'Incolla';
+        btnP.innerHTML = PASTE_SVG;
+        btnP.addEventListener('mousedown', e => {
+          e.preventDefault();
+          if (currentWeek?.chiusa === true) { showStatus('Settimana chiusa', 'warn'); return; }
+          if (!navigator.clipboard?.readText) { showStatus('Incolla non disponibile su HTTP', 'warn'); return; }
+          navigator.clipboard.readText().then(testo => {
+            testo = testo.trim();
+            if (!testo) { showStatus('Appunti vuoti', 'warn'); return; }
+            inp.value = testo;
+            row[field] = testo;
+            scheduleCoverSave();
+            showStatus('Incollato ✓', 'success');
+          }).catch(() => showStatus('Impossibile leggere gli appunti', 'error'));
+        });
+
+        wrap.appendChild(inp); wrap.appendChild(btnC); wrap.appendChild(btnP);
+        td.appendChild(wrap); tr.appendChild(td);
       });
     }
     tbody.appendChild(tr);
@@ -4697,10 +4734,22 @@ function renderTable() {
     const hiddenCount = currentRows.filter(r => !r._separator && r.nascosta).length;
     if (hiddenCount > 0) secActions.appendChild(_makeScopriTuttoBtn());
     if (!currentWeek?.chiusa) secActions.appendChild(_makeCopiaBtn(isGiornoView ? null : hasSeparator ? part1Rows : null));
-    // Canvas righe espanse (admin): NuovoTV/DipiùTV → solo parte superiore; altrove tutto il timone
-    if (_ruolo === 'admin') {
-      const soloParte1 = hasSeparator && !isGiornoView && ['nuovotv', 'dipiutv'].includes(currentTimone);
-      secActions.appendChild(_makeCanvasTuttiBtn(soloParte1 ? 'parte1' : 'tutto', groupField));
+    // Canvas righe espanse (admin), nella barra viola sticky:
+    // NuovoTV/DipiùTV → due pulsanti (parte sopra + Faccette); altrove uno su tutto il timone
+    const canvasSlot = document.getElementById('adminCanvasSlot');
+    if (canvasSlot) canvasSlot.innerHTML = '';
+    if (_ruolo === 'admin' && canvasSlot) {
+      const dueParti = hasSeparator && !isGiornoView && ['nuovotv', 'dipiutv'].includes(currentTimone);
+      const sep = document.createElement('span');
+      sep.className = 'admin-bar-sep';
+      sep.textContent = '|';
+      canvasSlot.appendChild(sep);
+      if (dueParti) {
+        canvasSlot.appendChild(_makeCanvasTuttiBtn('parte1', groupField, 'parte sopra'));
+        canvasSlot.appendChild(_makeCanvasTuttiBtn('parte2', groupField, 'Faccette'));
+      } else {
+        canvasSlot.appendChild(_makeCanvasTuttiBtn('tutto', groupField));
+      }
     }
     updateAdminBar();
     buildChannelGroupView(channelsCont, groupField);
@@ -4712,6 +4761,8 @@ function renderTable() {
   tableWrap.style.display    = '';
   channelsCont.style.display = 'none';
   channelsCont.innerHTML     = '';
+  const canvasSlotFlat = document.getElementById('adminCanvasSlot');
+  if (canvasSlotFlat) canvasSlotFlat.innerHTML = '';
 
   // Pulsante Scopri tutto nella section-actions (vista non raggruppata)
   const secActionsFlat = document.querySelector('.section-actions');
@@ -5421,10 +5472,7 @@ function buildChannelGroupView(container, groupField = 'canale') {
         } else {
           if (!currentWeek?.chiusa) sepActions.appendChild(_makeCopiaBtn(part2Rows));
         }
-        // Canvas righe espanse delle faccette (admin, solo NuovoTV/DipiùTV)
-        if (_ruolo === 'admin' && ['nuovotv', 'dipiutv'].includes(currentTimone)) {
-          sepActions.appendChild(_makeCanvasTuttiBtn('parte2', groupField));
-        }
+        // (Canvas righe espanse delle faccette: ora nella barra viola, vedi renderTable)
         sep.appendChild(sepActions);
       }
       container.appendChild(sep);
@@ -6163,11 +6211,11 @@ function _canvasTuttiVistaKey() {
   return `${storageKey() || ''}|${currentWeek?.week_id || ''}`;
 }
 
-function _makeCanvasTuttiBtn(parte, groupField) {
+function _makeCanvasTuttiBtn(parte, groupField, etichetta) {
   const btn = document.createElement('button');
   btn.className = 'btn-canvas-tutti';
   btn.title = 'Salva su canvas, senza anteprima, tutte le righe espanse (salta le grigie)';
-  btn.innerHTML = '🖼 Canvas righe espanse <span class="btn-foto-chevron">▾</span>';
+  btn.innerHTML = '🖼 Canvas righe espanse' + (etichetta ? ' · ' + etichetta : '') + ' <span class="btn-foto-chevron">▾</span>';
   btn.disabled = _canvasTuttiInCorso;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();

@@ -782,6 +782,9 @@ body.admin-on .btn-versioni { display: flex; }
 .canale-input:focus { background: rgba(124,58,237,.07); border-bottom-color: #7C3AED; color: var(--text); }
 .canale-input::placeholder { color: #cbd5e1; font-style: italic; font-weight: 400; }
 .sotto-canale-input:hover { border-bottom-color: var(--muted); }
+select.sotto-canale-input { width: 100px; cursor: pointer; text-align-last: center; appearance: none; -webkit-appearance: none;
+  border-bottom: 1px dashed #93c5fd; }
+select.sotto-canale-input.da-scegliere { color: #94a3b8; font-weight: 600; font-style: italic; }
 .sotto-canale-input:focus { background: rgba(124,58,237,.07); border-bottom-color: #7C3AED; color: var(--text); }
 .sotto-canale-input::placeholder { color: #cbd5e1; font-style: italic; }
 
@@ -1154,6 +1157,123 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
   font-size: 11px; color: var(--muted); white-space: nowrap;
   background: #f1f5f9; border-radius: 6px; padding: 2px 8px;
 }
+
+/* ── Menu programma dal palinsesto (TV Menu) ───────────────────────────────── */
+/* Azzurro = palinsesto (mai giallo/grigio, riservati a variazioni lavorate e foto) */
+.td-orario .orario-pal-wrap { display: flex; align-items: center; }
+.td-orario:has(.orario-pal-wrap) { min-width: 86px; }
+.td-orario .orario-pal-wrap .orario-input { flex: none; width: 52px; padding-left: 3px; padding-right: 2px; }
+.pal-btn {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border: none; background: none; cursor: pointer; padding: 0;
+  border-radius: 5px; color: #94a3b8;
+}
+.pal-btn:hover { color: #2563eb; background: #eff6ff; }
+.pal-btn.pal-scelto { color: #334155; }
+.pal-btn.pal-segnale { color: #2563eb; background: #dbeafe; box-shadow: inset 0 0 0 1.5px #3b82f6; }
+.pal-pallino {
+  position: absolute; top: -6px; right: -7px; min-width: 15px; height: 15px; padding: 0 3px;
+  box-sizing: border-box; border-radius: 8px; background: #2563eb; color: #fff; border: 1.5px solid #fff;
+  font: 800 9.5px/12px -apple-system, system-ui, sans-serif; text-align: center; pointer-events: none;
+}
+tr.pal-riga-segnalata > td:first-child { box-shadow: inset 4px 0 0 #3b82f6; }
+tr.pal-lampo > td { transition: background .3s; background: #dbeafe !important; }
+.ch-pal-badge {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 8px 1px 6px;
+  border-radius: 10px; font-size: 12px; font-weight: 800; line-height: 18px;
+}
+.ch-pal-badge.azione { background: #2563eb; color: #fff; box-shadow: 0 0 0 1.5px #fff; }
+.ch-pal-badge.calma  { background: #dbeafe; color: #1e40af; }
+.pal-day-badge {
+  display: inline-block; min-width: 16px; height: 16px; margin-left: 5px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: #2563eb; color: #fff; font-size: 10px; font-weight: 800; line-height: 16px;
+  text-align: center; vertical-align: middle;
+}
+#pal-menu {
+  display: none; position: fixed; z-index: 9100; width: 440px;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 32px rgba(0,0,0,.18); overflow: hidden;
+}
+#pal-menu .pal-head { padding: 10px 12px 8px; border-bottom: 1px solid #f1f5f9; }
+#pal-menu .pal-titolo { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+#pal-menu .pal-titolo b { color: var(--text); }
+#pal-menu .pal-filtro {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+}
+#pal-menu .pal-lista { max-height: 340px; overflow-y: auto; }
+#pal-menu .pal-item {
+  display: flex; gap: 10px; align-items: baseline; padding: 7px 12px;
+  cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9;
+}
+#pal-menu .pal-item:hover, #pal-menu .pal-item.pal-sel { background: var(--accent-light); }
+#pal-menu .pal-item.pal-attuale { box-shadow: inset 3px 0 0 var(--accent); }
+#pal-menu .pal-item.pal-suggerito { box-shadow: inset 3px 0 0 #3b82f6; background: #eff6ff; }
+#pal-menu .pal-item.pal-suggerito.pal-sel { background: var(--accent-light); }
+#pal-menu .pal-ora { flex: none; width: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#pal-menu .pal-tit { flex: 1; font-weight: 600; }
+#pal-menu .pal-tit small { display: block; font-weight: 400; color: var(--muted); }
+#pal-menu .pal-meta { flex: none; font-size: 11px; color: var(--muted); text-align: right; max-width: 130px; }
+#pal-menu .pal-notte { padding: 4px 12px; font-size: 11px; color: var(--muted); background: #f8fafc; }
+#pal-menu .pal-msg { padding: 18px 14px; font-size: 13px; color: var(--muted); }
+#pal-menu .pal-avviso { padding: 6px 12px; font-size: 12px; color: #1e40af; background: #eff6ff; border-bottom: 1px solid #dbeafe; }
+.canale-scelta {
+  display: block; max-width: 96px; margin: 0 auto; border: none; background: transparent; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--text); text-align: center;
+  padding: 1px 4px; border-radius: 4px; border-bottom: 1px dashed #cbd5e1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.canale-scelta:hover { background: #eff6ff; color: #1d4ed8; }
+.canale-scelta.vuoto { color: #94a3b8; font-weight: 600; }
+.canale-scelta.da-scegliere { color: #94a3b8; font-style: italic; font-weight: 600; }
+#timone-section.settimana-chiusa .canale-scelta, body.sola-lettura .canale-scelta { pointer-events: none; border-bottom-color: transparent; }
+#can-menu {
+  display: none; position: fixed; z-index: 9100; width: 260px;
+  background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 32px rgba(0,0,0,.18); overflow: hidden;
+}
+#can-menu .cm-head { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; }
+#can-menu .cm-filtro { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+#can-menu .cm-lista { max-height: 320px; overflow-y: auto; }
+#can-menu .cm-sep { padding: 4px 12px; font-size: 11px; color: var(--muted); background: #f8fafc; }
+#can-menu .cm-item { padding: 6px 12px; font-size: 13px; cursor: pointer; }
+#can-menu .cm-item.cm-sel { background: #dbeafe; }
+#can-menu .cm-item.cm-attuale { font-weight: 700; color: #1d4ed8; }
+#can-menu .cm-msg { padding: 14px 12px; font-size: 13px; color: var(--muted); }
+#palRiepilogo {
+  display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 10px; padding: 7px 12px; font-size: 13px; color: #1e3a8a;
+  background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius);
+}
+#palRiepilogo.show { display: flex; }
+#palRiepilogo .pr-tit { display: inline-flex; align-items: center; gap: 6px; color: #2563eb; }
+#palRiepilogo .pr-tit b { color: #1e3a8a; }
+#palRiepilogo .pr-conta { border: none; font: inherit; font-weight: 700; padding: 2px 10px; border-radius: 12px; cursor: pointer; }
+#palRiepilogo .pr-conta.azione { background: #2563eb; color: #fff; }
+#palRiepilogo .pr-conta.azione:hover { background: #1d4ed8; }
+#palRiepilogo .pr-conta.calma { background: #dbeafe; color: #1e40af; }
+#palRiepilogo .pr-conta.calma:hover { background: #bfdbfe; }
+#palRiepilogo .pr-ok { color: #475569; }
+#palRiepilogo .pr-ora { color: #64748b; font-size: 12px; }
+#palRiepilogo .pr-btn { margin-left: auto; border: 1px solid #93c5fd; background: #fff; color: #1d4ed8; font: inherit;
+  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+#palRiepilogo .pr-btn:hover { background: #dbeafe; }
+#palRiepilogo .pr-btn:disabled { opacity: .55; cursor: default; }
+#palRiepilogo .pr-leg-btn { border: none; background: none; color: #1d4ed8; font: inherit; font-size: 12px;
+  font-weight: 600; padding: 4px 6px; border-radius: 6px; cursor: pointer; text-decoration: underline dotted; }
+#palRiepilogo .pr-leg-btn:hover { background: #dbeafe; }
+#palRiepilogo .pr-legenda { flex-basis: 100%; display: grid; grid-template-columns: auto 1fr; gap: 7px 12px;
+  align-items: center; margin-top: 4px; padding: 10px 12px; background: #fff; border: 1px solid #dbeafe;
+  border-radius: 8px; font-size: 12.5px; color: #334155; }
+#palRiepilogo .pr-legenda .pr-leg-seg { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; }
+#palRiepilogo .pr-legenda .pal-btn { cursor: default; }
+#palRiepilogo .pr-legenda .th-day-spunta,
+#palRiepilogo .pr-legenda .pal-day-badge { margin-left: 0; }
+#timone-section.settimana-chiusa .pal-btn,
+body.sola-lettura .pal-btn,
+#timone-section.settimana-chiusa #palRiepilogo,
+body.sola-lettura #palRiepilogo { display: none; }
 
 /* ── Pannello diff modifiche remote ─────────────────────────────────────────── */
 #remoteChangeBanner {
@@ -2024,6 +2144,7 @@ body.sola-lettura .btn-copy-col { display: none; }
     </div>
   </div>
 
+  <div id="palRiepilogo"></div>
   <div class="channels-container" id="channelsContainer" style="display:none"></div>
   <div class="table-wrap">
     <div class="table-scroll">
@@ -2037,6 +2158,8 @@ body.sola-lettura .btn-copy-col { display: none; }
 
 <!-- ── Autocomplete dropdown ─────────────────────────────────────────────────── -->
 <div id="ac-dropdown"></div>
+<div id="pal-menu"></div>
+<div id="can-menu"></div>
 
 <!-- ── Pannello diff modifiche remote ────────────────────────────────────────── -->
 <div id="remoteChangeBanner">
@@ -3465,6 +3588,22 @@ const TVMIA_TRAME_FISSE = {
   '15_RAG_SAB':        18,
 };
 
+// Riga mai toccata (senza titolo, personaggio e trama): orario e canale vuoti
+// presi dalle settimane precedenti; la riga resta una proposta ("copiato", grigietto).
+function _applicaPrec(rows, prec) {
+  if (!prec) return rows;
+  rows.forEach(r => {
+    const v = !r._separator && r.codice && prec[r.codice];
+    if (!v || [r.titolo, r.personaggio, r.trama].some(x => (x || '').trim())) return;
+    let messo = false;
+    if (v.orario && !(r.orario || '').trim()) { r.orario = v.orario; messo = true; }
+    if (v.canale && !(r.canale || '').trim()) { r.canale = v.canale; messo = true; }
+    if (v.sotto_canale && r.sotto_canale !== undefined && !(r.sotto_canale || '').trim()) { r.sotto_canale = v.sotto_canale; messo = true; }
+    if (messo && !r.colore) r.colore = 'copiato';
+  });
+  return rows;
+}
+
 function applyTemplate(key, savedRows) {
   const template = TEMPLATES[key];
   if (!template) return savedRows;
@@ -3814,6 +3953,7 @@ async function openArchiveTimone(timone, weekId, dal, al, giorno, chiusa = true)
   updateDayLabels();
   renderTable();
   applyClosedState(!!chiusa);
+  avviaControlloPalinsesti();
 }
 
 function tornaAlTimone() {
@@ -4542,7 +4682,7 @@ async function caricaTimone() {
     showStatus('Caricamento fallito — ricarica la pagina (Cmd+R)', 'error');
     return;
   }
-  currentRows = applyTemplate(key, data.rows);
+  currentRows = _applicaPrec(applyTemplate(key, data.rows), data.prec);
   _lastSavedRows = JSON.parse(JSON.stringify(currentRows.filter(r => !r._separator)));
 
   _ackedMtime = await fetchMtime(key);
@@ -4569,6 +4709,7 @@ async function caricaTimone() {
   updateDayLabels();
   if (currentRows.length && (getCartella() || isTuttiScontorni())) startMtimePolling();
   startRemotePolling(key);
+  avviaControlloPalinsesti();
 }
 
 async function salvaTimone(silent = false, _keyOverride = null, _rowsOverride = null) {
@@ -5041,7 +5182,9 @@ function buildRow(row, i, tbody, colsOverride) {
         markDirty();
       });
       wrap.appendChild(img); wrap.appendChild(cod);
-      if (row.sotto_canale !== undefined) {
+      if (row.sotto_canale !== undefined && PAL_BOX[(row.canale || '').trim()]) {
+        wrap.appendChild(_menuSottoCanale(row, tr));
+      } else if (row.sotto_canale !== undefined) {
         const sc = document.createElement('input');
         sc.type = 'text'; sc.className = 'sotto-canale-input';
         sc.value = row.sotto_canale || '';
@@ -5049,7 +5192,9 @@ function buildRow(row, i, tbody, colsOverride) {
         sc.addEventListener('input', () => { row.sotto_canale = sc.value; markDirty(); });
         wrap.appendChild(sc);
       }
-      if (currentTimone === 'tvmia' || currentTimone === 'dipiu' || currentTimone === 'nuovo') {
+      if (currentTimone === 'tvmia' && currentDay !== 'streaming') {
+        wrap.appendChild(_canaleScelta(row));
+      } else if (currentTimone === 'tvmia' || currentTimone === 'dipiu' || currentTimone === 'nuovo') {
         const sc = document.createElement('input');
         sc.type = 'text'; sc.className = 'sotto-canale-input';
         sc.value = row.canale || '';
@@ -5073,6 +5218,11 @@ function buildRow(row, i, tbody, colsOverride) {
         inp.value = row.canale || '';
         inp.placeholder = 'Sky Cinema';
         inp.addEventListener('input', () => { row.canale = inp.value; markDirty(); });
+        if (_PAL_TIMONI.includes(currentTimone)) {
+          inp.setAttribute('list', 'pal-canali-list');
+          inp.addEventListener('focus', _palCaricaCanaliSuggeriti, { once: true });
+          inp.addEventListener('change', () => _palCanaleCambiato(row));
+        }
         td.appendChild(inp);
       } else {
         td.textContent = row.canale || '';
@@ -5095,7 +5245,16 @@ function buildRow(row, i, tbody, colsOverride) {
       inp.placeholder = '21:20'; inp.value = row[col.key] || '';
       inp.maxLength = 5;
       inp.addEventListener('input', () => { row[col.key] = inp.value; markDirty(); });
-      td.appendChild(inp);
+      if (palinsestoDisponibile(row)) {
+        const w = document.createElement('div'); w.className = 'orario-pal-wrap';
+        const b = document.createElement('button');
+        b.type = 'button'; b.dataset.rowId = row.id;
+        _applicaSegnale(b, row, tr);
+        b.addEventListener('click', e => { e.stopPropagation(); apriMenuPalinsesto(row, b); });
+        w.appendChild(inp); w.appendChild(b); td.appendChild(w);
+      } else {
+        td.appendChild(inp);
+      }
 
     } else if (col.input === 'tipo') {
       const TIPO_OPTS = [
@@ -5667,9 +5826,14 @@ function esportaTimone() {
 
 // ── Colore riga ───────────────────────────────────────────────────────────────
 function setRowColor(tr, row, color) {
+  if (color !== 'copiato' && row.pal_proposta) {
+    if (!row.pal) { const { campi, titolo_suo, ...agg } = row.pal_proposta; row.pal = agg; }
+    delete row.pal_proposta;
+  }
   row.colore = color;
   tr.className = tr.className.replace(/\brow-\w+\b/g, '').trim();
   if (color) tr.classList.add(`row-${color}`);
+  if (_palSett) aggiornaSegnaliPalinsesto();
   // Il CSS aggiorna automaticamente il dot tramite tr.row-* > .color-dot
 }
 
@@ -6723,6 +6887,747 @@ let _acRow     = null;
 let _acApplyFn = null;
 const _acDd    = document.getElementById('ac-dropdown');
 
+// ── Menu programma dal palinsesto (TV Menu, sola lettura) ─────────────────────
+// Per ora solo NuovoTV. Scegliendo un programma si compilano orario, titolo,
+// tipo, anno (film) e stagione; personaggio e trama non vengono mai toccati.
+// La riga si ricorda il programma scelto in row.pal.
+// Segnali AZZURRI (mai giallo/grigio), riga per riga:
+//   'lavorare'   riga senza spunta della redazione, palinsesto arrivato → pallino "1"
+//   'agganciare' riga già lavorata (spunta) ma senza programma scelto   → solo icona azzurra
+//   'variazione' il programma scelto è cambiato nel palinsesto          → pallino "!"
+// Niente cambia da solo: la segnalazione si chiude quando il redattore sceglie il programma.
+const _palMenu    = document.getElementById('pal-menu');
+const _palRiep    = document.getElementById('palRiepilogo');
+const _PAL_TIMONI = ['nuovotv', 'dipiutv', 'tvmia'];
+const _PAL_GIORNI = ['sabato', 'domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi'];
+const _PAL_OFFSET = { sabato:0, domenica:1, lunedi:2, martedi:3, mercoledi:4, giovedi:5, venerdi:6 };
+const _PAL_NON_CANALI = /^(sabato|domenica|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì])$/i;
+const _PAL_OGNI_MS = 10 * 60 * 1000;
+const PAL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="2.6" cy="3.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="2.6" cy="8" r="1.25" fill="currentColor" stroke="none"/><circle cx="2.6" cy="12.5" r="1.25" fill="currentColor" stroke="none"/><path d="M6 3.5h8.2M6 8h8.2M6 12.5h5.6"/></svg>`;
+let _palRow = null, _palItems = [], _palIdx = -1;
+let _palSett  = null;   // { timone, week_id, giorni: {g: {data, righe, canali}}, letto_il, ts, inCorso }
+let _palTimer = null;
+
+// Box con più canali (DipiùTV): il canale vero si sceglie dal menu sotto la miniatura.
+// [etichetta mostrata e salvata, nome del canale per TV Menu] — uguale a PAL_BOX in app.py
+const PAL_BOX = {
+  'Sky Cinema': [['Uno','Sky Cinema Uno'], ['Family','Sky Cinema Family'], ['Collection','Sky Cinema Collection'],
+                 ['Stories','Sky Cinema Stories'], ['Romance','Sky Cinema Romance'], ['Drama','Sky Cinema Drama'],
+                 ['Comedy','Sky Cinema Comedy'], ['Action','Sky Cinema Action'], ['Suspense','Sky Cinema Suspense']],
+  'Radio': [['Radio 1','Radio 1'], ['Radio 2','Radio 2'], ['Radio 3','Radio 3'], ['Radio 105','Radio 105'],
+            ['RDS','RDS'], ['RTL 102.5','Radio RTL 102.5'], ['Radio Italia','Radio Italia'],
+            ['Radio Kiss Kiss','Radio Kiss Kiss'], ['Radio Deejay','Radio Deejay'],
+            ['Radio Monte Carlo','Radio Monte Carlo'], ['Radio Capital','Radio Capital'], ['m2o','Radio M2O']],
+};
+const _PAL_BOX_ALIAS = { '1':'Uno', 'skycinema1':'Uno', 'rtl':'RTL 102.5', 'rtl1025':'RTL 102.5',
+  'kisskiss':'Radio Kiss Kiss', 'deejay':'Radio Deejay', 'montecarlo':'Radio Monte Carlo', 'rmc':'Radio Monte Carlo',
+  '105':'Radio 105', 'capital':'Radio Capital' };
+const _normCan = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+
+function _voceBox(box, sotto) {
+  const k = _normCan(sotto);
+  if (!k || !PAL_BOX[box]) return null;
+  const k2 = (box === 'Sky Cinema' && k.startsWith('skycinema') && k.length > 9) ? k.slice(9) : k;
+  const alias = _PAL_BOX_ALIAS[k] || _PAL_BOX_ALIAS[k2];
+  return PAL_BOX[box].find(([e, n]) => alias === e || k2 === _normCan(e) || k2 === _normCan(n) || k === _normCan(n)) || null;
+}
+
+// Nome del canale da cercare nel palinsesto ('' se manca o se il box non ha ancora il canale)
+function canalePalinsesto(row) {
+  const can = (row.canale || '').trim();
+  if (PAL_BOX[can]) return _voceBox(can, row.sotto_canale)?.[1] || '';
+  return (!can || _PAL_NON_CANALI.test(can)) ? '' : can;
+}
+
+function _menuSottoCanale(row, tr) {
+  const box = (row.canale || '').trim();
+  const sel = document.createElement('select');
+  sel.className = 'sotto-canale-input';
+  const voce = _voceBox(box, row.sotto_canale);
+  const vuota = document.createElement('option');
+  vuota.value = ''; vuota.textContent = (row.sotto_canale && !voce) ? `${row.sotto_canale} ?` : 'canale…';
+  sel.appendChild(vuota);
+  PAL_BOX[box].forEach(([etich, nome]) => {
+    const o = document.createElement('option');
+    o.value = etich; o.textContent = etich; o.title = nome;
+    if (voce && voce[0] === etich) o.selected = true;
+    sel.appendChild(o);
+  });
+  sel.classList.toggle('da-scegliere', !voce);
+  sel.title = voce ? voce[1] : 'Scegli il canale del box';
+  sel.addEventListener('change', () => {
+    if (!sel.value) return;
+    row.sotto_canale = sel.value;
+    sel.classList.remove('da-scegliere');
+    sel.title = _voceBox(box, sel.value)?.[1] || '';
+    markDirty();
+    renderTable();
+  });
+  return sel;
+}
+
+function _palWeekId() { return currentWeek?.week_id || _archiveWeek?.week_id || null; }
+
+// Giorno della riga: quello della pagina aperta, oppure quello scritto nella riga
+// (TvMia, Scontorni faccette: "Sabato", "Lunedì"…)
+function _palGiornoRiga(row, g = currentDay) {
+  if (_PAL_OFFSET.hasOwnProperty(g)) return g;
+  const k = (row?.giorno || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return _PAL_OFFSET.hasOwnProperty(k) ? k : '';
+}
+
+function palinsestoData(row) {
+  const off = _PAL_OFFSET[_palGiornoRiga(row)];
+  const dal = currentWeek?.dal || _archiveWeek?.dal;
+  if (off === undefined || !dal) return null;
+  const d = new Date(dal + 'T12:00:00');
+  d.setDate(d.getDate() + off);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// La riga può avere un palinsesto: canale vero, oppure box (anche se il canale è ancora da scegliere)
+function _palCanaleOk(row) {
+  if (row._separator) return false;
+  const can = (row.canale || '').trim();
+  return !!PAL_BOX[can] || (!!can && !_PAL_NON_CANALI.test(can));
+}
+
+function palinsestoDisponibile(row) {
+  return _PAL_TIMONI.includes(currentTimone) && _palCanaleOk(row) && !!palinsestoData(row);
+}
+
+function _palMinuti(orario) {
+  const m = String(orario || '').trim().match(/^(\d{1,2})[.:,](\d{2})$/);
+  if (!m) return null;
+  let min = (+m[1]) * 60 + (+m[2]);
+  if (min < 360) min += 1440;    // dopo mezzanotte = notte della stessa giornata TV
+  return min;
+}
+
+function _palNorm(t) {
+  return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
+function _palStessoTitolo(a, b) {
+  const x = _palNorm(a), y = _palNorm(b);
+  return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x))));
+}
+
+function _palSettAttiva() {
+  return _palSett && _palSett.timone === currentTimone && _palSett.week_id === _palWeekId();
+}
+
+function _palDelGiorno(row) {
+  if (!_palSettAttiva()) return null;
+  const can = canalePalinsesto(row);
+  return can ? (_palSett.giorni[_palGiornoRiga(row)]?.canali?.[can] || null) : null;
+}
+
+// Programma con lo stesso titolo più vicino a un orario (entro maxDist minuti)
+function _palCercaTitolo(pal, titolo, minuti, maxDist) {
+  let best = null, dist = Infinity;
+  for (const p of pal.programmi) {
+    if (!_palStessoTitolo(p.titolo, titolo)) continue;
+    const d = minuti == null ? 0 : Math.abs(p.minuti - minuti);
+    if (d <= maxDist && d < dist) { best = p; dist = d; }
+  }
+  return best;
+}
+
+// Stato di una riga rispetto alla giornata TV del suo canale:
+// null | { tipo: 'lavorare' | 'agganciare' | 'variazione', msg, suggerito (minuti) }
+function _statoRiga(row, pal) {
+  if (!pal || pal.errore || !pal.programmi?.length) return null;
+  const sc = row.pal;
+  if (!sc && row.colore === 'copiato') {
+    const minP = _palMinuti(row.orario);
+    if (row.pal_proposta)
+      return { tipo: 'lavorare', suggerito: row.pal_proposta.minuti, msg: 'Proposta dal palinsesto: controllala e attiva la riga' };
+    if ((row.titolo || '').trim() && minP != null) {
+      const prog = pal.programmi.find(p => p.minuti === minP);
+      if (!prog || !_palStessoTitolo(prog.titolo, row.titolo))
+        return { tipo: 'variazione', suggerito: prog?.minuti ?? null,
+                 msg: prog ? `Nel palinsesto alle ${prog.orario} c'è ${prog.titolo}` : `Alle ${row.orario} nel palinsesto non c'è niente` };
+    }
+  }
+  if (!sc) {
+    const min = _palMinuti(row.orario);
+    const sug = row.titolo ? _palCercaTitolo(pal, row.titolo, min, min == null ? 1e9 : 90) : null;
+    const forse = sug ? ` (forse ${sug.orario} ${sug.titolo})` : '';
+    return row.spunta
+      ? { tipo: 'agganciare', suggerito: sug?.minuti ?? null, msg: 'Palinsesto arrivato: scegli il programma per agganciare la riga' + forse }
+      : { tipo: 'lavorare',   suggerito: sug?.minuti ?? null, msg: 'Palinsesto arrivato: puoi lavorare la riga' + forse };
+  }
+  if (sc.data !== pal.data || sc.codemit !== pal.codemit)
+    return { tipo: 'variazione', suggerito: null, msg: 'Canale o giorno cambiati: riscegli il programma' };
+  const qui = pal.programmi.find(p => p.minuti === sc.minuti);
+  if (qui && _palStessoTitolo(qui.titolo, sc.titolo)) {
+    const diff = [];
+    const conf = (campo, etichetta) => {
+      if (!(campo in sc)) return;                       // scelto prima che lo ricordassimo
+      const prima = String(sc[campo] ?? '').trim(), ora = String(qui[campo] ?? '').trim();
+      if (prima !== ora) diff.push(`${etichetta}: ${prima || '—'} → ${ora || '—'}`);
+    };
+    conf('conduce', 'Conduttori'); conf('sottotit', 'Sottotitolo'); conf('puntata', 'Episodio');
+    if (qui.titolo !== sc.titolo) diff.push(`Titolo: ${sc.titolo} → ${qui.titolo}`);
+    return diff.length ? { tipo: 'variazione', suggerito: qui.minuti, msg: 'Variazione · ' + diff.join(' · ') } : null;
+  }
+  const spostato = _palCercaTitolo(pal, sc.titolo, sc.minuti, 180);
+  if (spostato)
+    return { tipo: 'variazione', suggerito: spostato.minuti, msg: `Variazione · Orario cambiato: ${sc.orario} → ${spostato.orario}` };
+  if (qui)
+    return { tipo: 'variazione', suggerito: qui.minuti, msg: `Variazione · Alle ${sc.orario} ora c'è: ${qui.titolo}` };
+  return { tipo: 'variazione', suggerito: null, msg: `Variazione · ${sc.titolo} non è più nel palinsesto` };
+}
+
+function statoPalinsesto(row) {
+  return palinsestoDisponibile(row) ? _statoRiga(row, _palDelGiorno(row)) : null;
+}
+
+function _contaStati(righe, g) {
+  const n = { lavorare: 0, agganciare: 0, variazione: 0 };
+  righe.forEach(r => {
+    if (!_palCanaleOk(r)) return;
+    const can = canalePalinsesto(r);
+    const st = can ? _statoRiga(r, _palSett?.giorni[_palGiornoRiga(r, g)]?.canali?.[can]) : null;
+    if (st) n[st.tipo]++;
+  });
+  return n;
+}
+
+function _applicaSegnale(b, row, tr) {
+  const st = statoPalinsesto(row);
+  b.className = 'pal-btn' + (row.pal ? ' pal-scelto' : '') + (st ? ' pal-segnale' : '');
+  const pallino = st?.tipo === 'lavorare' ? '1' : st?.tipo === 'variazione' ? '!' : '';
+  b.innerHTML = PAL_SVG + (pallino ? `<span class="pal-pallino">${pallino}</span>` : '');
+  b.title = st ? st.msg + '. Clic per scegliere'
+         : row.pal ? `Programma scelto: ${row.pal.orario} ${row.pal.titolo}. Clic per cambiarlo`
+         : 'Scegli il programma dal palinsesto';
+  tr?.classList.toggle('pal-riga-segnalata', !!st);
+  return st;
+}
+
+function aggiornaSegnaliPalinsesto() {
+  if (_palProponi()) { markDirty(); renderTable(); return; }   // renderTable richiama questa funzione
+  const tot = { lavorare: 0, agganciare: 0, variazione: 0 };
+  document.querySelectorAll('#timone-section .pal-btn[data-row-id]').forEach(b => {
+    const row = currentRows.find(r => r.id === b.dataset.rowId);
+    if (!row) return;
+    const st = _applicaSegnale(b, row, b.closest('tr'));
+    if (st) tot[st.tipo]++;
+  });
+  // Barre dei canali: il segnale si vede anche a riquadro chiuso
+  document.querySelectorAll('#timone-section .channel-card').forEach(card => {
+    const hdr = card.querySelector('.channel-card-hdr');
+    if (!hdr) return;
+    hdr.querySelector('.ch-pal-badge')?.remove();
+    const n = { lavorare: 0, agganciare: 0, variazione: 0 };
+    card.querySelectorAll('.pal-btn[data-row-id]').forEach(b => {
+      const row = currentRows.find(r => r.id === b.dataset.rowId);
+      const st = row && statoPalinsesto(row);
+      if (st) n[st.tipo]++;
+    });
+    const azione = n.lavorare + n.variazione;
+    if (!azione && !n.agganciare) return;
+    const bd = document.createElement('span');
+    bd.className = 'ch-pal-badge ' + (azione ? 'azione' : 'calma');
+    bd.innerHTML = PAL_SVG + (azione ? `<span>${azione}${n.variazione ? ' !' : ''}</span>` : '');
+    bd.title = [n.lavorare && `${n.lavorare} da lavorare`, n.variazione && `${n.variazione} ${n.variazione === 1 ? 'variazione' : 'variazioni'}`,
+                n.agganciare && `${n.agganciare} da agganciare`].filter(Boolean).join(' · ');
+    hdr.insertBefore(bd, hdr.querySelector('.ch-chevron'));
+  });
+  _disegnaRiepilogo(tot);
+  _disegnaBadgeGiorni();
+}
+
+// Pallino sui pulsanti dei giorni: righe da lavorare + variazioni di ogni giorno
+function _disegnaBadgeGiorni() {
+  document.querySelectorAll('.pal-day-badge').forEach(b => b.remove());
+  if (!_palSett || _palSett.week_id !== _palWeekId()) return;
+  const t = _palSett.timone;
+  Object.keys(_palSett.giorni).forEach(g => {
+    const G = _palSett.giorni[g];
+    if (!G) return;
+    const righe = (currentTimone === t && currentDay === g) ? currentRows : G.righe;
+    const n = _contaStati(righe, g);
+    const azione = n.lavorare + n.variazione;
+    if (!azione) return;
+    const titolo = [n.lavorare && `${n.lavorare} da lavorare`, n.variazione && `${n.variazione} ${n.variazione === 1 ? 'variazione' : 'variazioni'}`]
+      .filter(Boolean).join(' · ') + ' (palinsesto)';
+    const els = [...document.querySelectorAll(`.day-item[data-giorno="${g}"]`)]
+      .filter(el => (el.getAttribute('onclick') || '').includes(`'${t}'`));
+    if (currentTimone === t) els.push(...document.querySelectorAll(`.day-pill[data-day="${g}"]`));
+    els.forEach(el => {
+      const sp = document.createElement('span');
+      sp.className = 'pal-day-badge'; sp.textContent = azione; sp.title = titolo;
+      sp.dataset.lav = n.lavorare; sp.dataset.var = n.variazione;
+      el.appendChild(sp);
+    });
+  });
+}
+
+let _palLegendaAperta = (() => { try { return !!localStorage.getItem('palLegenda'); } catch (e) { return false; } })();
+
+function _palLegendaHtml() {
+  const icona = (cls, pallino) => `<span class="pal-btn ${cls}">${PAL_SVG}${pallino ? `<span class="pal-pallino">${pallino}</span>` : ''}</span>`;
+  const voci = [];
+  if (_ruolo === 'redazione')
+    voci.push(['<span class="th-day-spunta">12</span>', 'Sui giorni, in grigio: righe ancora da lavorare (senza spunta verde).']);
+  voci.push(['<span class="pal-day-badge">6</span>', 'Sui giorni e sulle barre dei canali, in azzurro: righe per cui il palinsesto è già arrivato e c\'è da fare qualcosa (da lavorare o variazioni).']);
+  voci.push([icona('pal-segnale', '1'), 'Riga da lavorare: il palinsesto è arrivato, clicca e scegli il programma. Se la riga è in grigio, il programma è già proposto: controllalo e attiva la riga.']);
+  voci.push([icona('pal-segnale', '!'), 'Variazione: il programma scelto è cambiato nel palinsesto (orario, titolo, conduttori…), oppure il titolo della riga in grigio non corrisponde al palinsesto. Clicca e riscegli il programma.']);
+  voci.push([icona('pal-segnale', ''), 'Riga già lavorata ma non ancora agganciata a un programma del palinsesto.']);
+  voci.push([icona('pal-scelto', ''), 'Programma scelto dal palinsesto, nessuna novità.']);
+  voci.push([icona('', ''), 'Palinsesto non ancora arrivato o programma ancora da scegliere: la riga si può comunque scrivere a mano.']);
+  return `<div class="pr-legenda">${voci.map(([seg, txt]) => `<span class="pr-leg-seg">${seg}</span><span>${txt}</span>`).join('')}</div>`;
+}
+
+// Spiegazione al passaggio del mouse sui contatori dei giorni
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest?.('.th-day-spunta, .pal-day-badge');
+  if (!el || el.closest('.pr-legenda')) return;
+  const box = el.parentElement;
+  const plur = (n, uno, piu) => `${n} ${n == 1 ? uno : piu}`;
+  const grigio = box?.querySelector(':scope > .th-day-spunta');
+  const azzurro = box?.querySelector(':scope > .pal-day-badge');
+  const righe = [];
+  if (grigio) righe.push(plur(+grigio.textContent, 'riga da lavorare', 'righe da lavorare') + ' (senza spunta verde)');
+  if (azzurro) {
+    const lav = +(azzurro.dataset.lav || 0), vr = +(azzurro.dataset.var || 0);
+    if (lav) righe.push(plur(lav, 'riga ha', 'righe hanno') + ' già il palinsesto arrivato: si possono lavorare');
+    if (vr) righe.push(plur(vr, 'variazione', 'variazioni') + ' del palinsesto da controllare');
+  }
+  if (righe.length) el.title = righe.join('\n');
+});
+
+function _disegnaRiepilogo(tot) {
+  if (!_palSettAttiva() || !_palSett.giorni[currentDay]) { _palRiep.classList.remove('show'); _palRiep.innerHTML = ''; return; }
+  const parti = [];
+  if (tot.lavorare)   parti.push(`<button class="pr-conta azione" data-tipo="lavorare">${tot.lavorare} da lavorare</button>`);
+  if (tot.variazione) parti.push(`<button class="pr-conta azione" data-tipo="variazione">${tot.variazione} ${tot.variazione === 1 ? 'variazione' : 'variazioni'}</button>`);
+  if (tot.agganciare) parti.push(`<button class="pr-conta calma" data-tipo="agganciare">${tot.agganciare} da agganciare</button>`);
+  if (!parti.length) parti.push('<span class="pr-ok">nessuna segnalazione</span>');
+  const canali = Object.values(_palSett.giorni[currentDay]?.canali || {});
+  const nonRisponde = canali.some(p => p.fonte === 'copia' || p.errore === 'rete');
+  const ora = _palSett.inCorso ? 'controllo in corso…'
+            : _palSett.letto_il ? `controllato alle ${_palSett.letto_il}${nonRisponde ? ' · TV Menu non risponde per alcuni canali' : ''}` : '';
+  _palRiep.innerHTML = `<span class="pr-tit">${PAL_SVG}<b>Palinsesto</b></span>${parti.join('')}<span class="pr-ora">${esc(ora)}</span>` +
+    `<button class="pr-leg-btn">${_palLegendaAperta ? 'Chiudi legenda' : 'Legenda'}</button>` +
+    `<button class="pr-btn" ${_palSett.inCorso ? 'disabled' : ''}>↻ Controlla ora</button>` +
+    (_palLegendaAperta ? _palLegendaHtml() : '');
+  _palRiep.classList.add('show');
+  _palRiep.querySelector('.pr-leg-btn').addEventListener('click', () => {
+    _palLegendaAperta = !_palLegendaAperta;
+    try { localStorage.setItem('palLegenda', _palLegendaAperta ? '1' : ''); } catch (e) {}
+    _disegnaRiepilogo(tot);
+  });
+  _palRiep.querySelector('.pr-btn').addEventListener('click', () => controllaPalinsesti(true));
+  _palRiep.querySelectorAll('.pr-conta').forEach(btn => btn.addEventListener('click', () => _vaiAllaPrimaSegnalata(btn.dataset.tipo)));
+}
+
+function _vaiAllaPrimaSegnalata(tipo) {
+  const b = [...document.querySelectorAll('#timone-section .pal-btn.pal-segnale[data-row-id]')].find(x => {
+    const row = currentRows.find(r => r.id === x.dataset.rowId);
+    return row && statoPalinsesto(row)?.tipo === tipo;
+  });
+  const tr = b?.closest('tr');
+  if (!tr) return;
+  const card = tr.closest('.channel-card');
+  if (card && !card.classList.contains('expanded')) card.querySelector('.channel-card-hdr')?.click();
+  tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  tr.classList.add('pal-lampo');
+  setTimeout(() => tr.classList.remove('pal-lampo'), 1400);
+}
+
+function avviaControlloPalinsesti() {
+  chiudiMenuPalinsesto();
+  const wid = _palWeekId();
+  if (!_PAL_TIMONI.includes(currentTimone) || !wid || currentWeek?.chiusa) {
+    clearInterval(_palTimer); _palTimer = null; _palSett = null;
+    _disegnaRiepilogo({}); _disegnaBadgeGiorni(); return;
+  }
+  const stessa = _palSett && _palSett.timone === currentTimone && _palSett.week_id === wid;
+  if (!stessa) _palSett = { timone: currentTimone, week_id: wid, giorni: {}, letto_il: '', ts: 0, inCorso: false };
+  aggiornaSegnaliPalinsesto();
+  // cambio giorno nella stessa settimana: si riusa la lettura se ha meno di un minuto
+  if (!stessa || Date.now() - _palSett.ts > 60 * 1000) controllaPalinsesti(false);
+  if (!stessa || !_palTimer) {
+    clearInterval(_palTimer);
+    _palTimer = setInterval(() => {
+      if (!_palSettAttiva()) { clearInterval(_palTimer); _palTimer = null; return; }
+      controllaPalinsesti(false);
+    }, _PAL_OGNI_MS);
+  }
+}
+
+async function controllaPalinsesti(manuale) {
+  const S = _palSett;
+  if (!S || S.inCorso) return;
+  S.inCorso = true; aggiornaSegnaliPalinsesto();
+  try {
+    const res = await fetch('/api/palinsesti-settimana', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timone: S.timone, week_id: S.week_id })
+    });
+    const esito = await res.json();
+    if (_palSett !== S) return;              // nel frattempo si è cambiato timone o settimana
+    if (!res.ok || !esito.giorni) throw new Error();
+    S.giorni = esito.giorni; S.letto_il = esito.letto_il; S.ts = Date.now();
+    if (manuale) showStatus('Palinsesto controllato', 'success');
+  } catch {
+    if (_palSett === S && manuale) showStatus('Il palinsesto in questo momento non risponde. Riprova tra poco.', 'warn');
+  } finally {
+    S.inCorso = false;
+    if (_palSett === S) aggiornaSegnaliPalinsesto();
+  }
+}
+
+// ── Canale scelto da un elenco (TvMia): niente testo libero ──
+let _canTv = null, _canTvTimone = '', _canTvCarica = null;
+const _canMenu = document.getElementById('can-menu');
+let _canRow = null, _canItems = [], _canIdx = -1;
+const _normCanTv = t => String(t || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function _caricaCanaliTv() {
+  if (_canTv && _canTvTimone === currentTimone) return Promise.resolve(_canTv);
+  if (_canTvCarica) return _canTvCarica;
+  const t = currentTimone;
+  _canTvCarica = fetch(`/api/canali-tvmenu?timone=${encodeURIComponent(t)}`).then(r => r.json())
+    .then(j => { _canTv = j; _canTvTimone = t; return j; })
+    .catch(() => null).finally(() => { _canTvCarica = null; });
+  return _canTvCarica;
+}
+
+// Nome di TV Menu per la scritta della riga ('' se non riconosciuta)
+function _nomeCanaleTv(v) {
+  return (v && _canTv?.alias?.[_normCanTv(v)]) || '';
+}
+
+function _canaleScelta(row) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const scrivi = () => {
+    const v = (row.canale || '').trim(), nome = _nomeCanaleTv(v);
+    b.className = 'canale-scelta' + (!v ? ' vuoto' : (_canTv && !nome) ? ' da-scegliere' : '');
+    b.textContent = !v ? 'Canale' : nome || (_canTv ? `${v} ?` : v);
+    b.title = !v ? 'Scegli il canale' : (_canTv && !nome) ? `"${v}" non è un canale dell'elenco: scegli quello giusto` : 'Cambia canale';
+  };
+  scrivi();
+  if (!_canTv || _canTvTimone !== currentTimone) _caricaCanaliTv().then(j => { if (j) scrivi(); });
+  b.addEventListener('click', e => { e.stopPropagation(); apriMenuCanale(row, b); });
+  return b;
+}
+
+function chiudiMenuCanale() {
+  _canMenu.style.display = 'none'; _canMenu.innerHTML = '';
+  _canRow = null; _canItems = []; _canIdx = -1;
+}
+
+async function apriMenuCanale(row, btn) {
+  if (_canRow === row && _canMenu.style.display === 'block') { chiudiMenuCanale(); return; }
+  chiudiMenuPalinsesto(); hideAc();
+  _canRow = row;
+  _canMenu.innerHTML = '<div class="cm-head"><input class="cm-filtro" type="text" placeholder="Cerca il canale…" autocomplete="off"></div><div class="cm-lista"><div class="cm-msg">Carico i canali…</div></div>';
+  _canMenu.style.display = 'block';
+  const r = btn.getBoundingClientRect(), h = 380, w = 260;
+  _canMenu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  const sotto = window.innerHeight - r.bottom;
+  _canMenu.style.top = (sotto >= h || sotto >= r.top ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+  const j = await _caricaCanaliTv();
+  if (_canRow !== row) return;
+  const filtro = _canMenu.querySelector('.cm-filtro');
+  if (!j?.canali?.length) { _canMenu.querySelector('.cm-lista').innerHTML = '<div class="cm-msg">Elenco dei canali non disponibile. Riprova tra poco.</div>'; return; }
+  const disegna = () => _disegnaListaCanali(row, filtro.value);
+  filtro.addEventListener('input', disegna);
+  filtro.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!_canItems.length) return;
+      _canIdx = Math.max(0, Math.min(_canItems.length - 1, _canIdx + (e.key === 'ArrowDown' ? 1 : -1)));
+      _evidenziaCanale();
+    } else if (e.key === 'Enter') { e.preventDefault(); if (_canItems[_canIdx]) scegliCanale(row, _canItems[_canIdx]); }
+    else if (e.key === 'Escape') chiudiMenuCanale();
+  });
+  disegna();
+  filtro.focus();
+}
+
+function _disegnaListaCanali(row, testo) {
+  const lista = _canMenu.querySelector('.cm-lista');
+  const q = _normCanTv(testo);
+  const attuale = _nomeCanaleTv(row.canale);
+  const ok = n => !q || _normCanTv(n).includes(q);
+  const freq = (_canTv.frequenti || []).filter(ok);
+  const altri = _canTv.canali.filter(n => ok(n) && !freq.includes(n));
+  _canItems = [...freq, ...altri];
+  lista.innerHTML = '';
+  if (!_canItems.length) { lista.innerHTML = '<div class="cm-msg">Nessun canale con questo nome.</div>'; return; }
+  const aggiungi = (n, i) => {
+    const d = document.createElement('div');
+    d.className = 'cm-item' + (n === attuale ? ' cm-attuale' : '');
+    d.textContent = n; d.dataset.i = i;
+    d.addEventListener('mousedown', e => { e.preventDefault(); scegliCanale(row, n); });
+    lista.appendChild(d);
+  };
+  if (freq.length) { lista.insertAdjacentHTML('beforeend', '<div class="cm-sep">Più usati</div>'); freq.forEach((n, i) => aggiungi(n, i)); }
+  if (altri.length) { if (freq.length) lista.insertAdjacentHTML('beforeend', '<div class="cm-sep">Tutti i canali</div>'); altri.forEach((n, i) => aggiungi(n, freq.length + i)); }
+  _canIdx = Math.max(0, _canItems.indexOf(attuale));
+  _evidenziaCanale();
+}
+
+function _evidenziaCanale() {
+  _canMenu.querySelectorAll('.cm-item').forEach(el => el.classList.toggle('cm-sel', +el.dataset.i === _canIdx));
+  _canMenu.querySelector('.cm-item.cm-sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+function scegliCanale(row, nome) {
+  chiudiMenuCanale();
+  if ((row.canale || '') === nome) return;
+  row.canale = nome;
+  markDirty();
+  _palCanaleCambiato(row);   // ridisegna e legge il palinsesto del canale scelto
+}
+
+document.addEventListener('mousedown', e => {
+  if (_canMenu.style.display === 'block' && !_canMenu.contains(e.target) && !e.target.closest('.canale-scelta')) chiudiMenuCanale();
+});
+window.addEventListener('resize', () => { if (_canMenu.style.display === 'block') chiudiMenuCanale(); });
+
+// Suggerimenti per il campo canale (nomi di TV Menu, scritti sempre allo stesso modo)
+let _palCanaliCaricati = false;
+async function _palCaricaCanaliSuggeriti() {
+  if (_palCanaliCaricati) return;
+  _palCanaliCaricati = true;
+  let dl = document.getElementById('pal-canali-list');
+  if (!dl) { dl = document.createElement('datalist'); dl.id = 'pal-canali-list'; document.body.appendChild(dl); }
+  try {
+    const r = await fetch('/api/canali-tvmenu');
+    const { canali } = await r.json();
+    dl.innerHTML = (canali || []).map(c => `<option value="${esc(c)}"></option>`).join('');
+  } catch { _palCanaliCaricati = false; }
+}
+
+// Canale cambiato a mano: si legge il palinsesto di quel canale e si ridisegna la riga
+async function _palCanaleCambiato(row) {
+  renderTable();
+  const can = canalePalinsesto(row), g = _palGiornoRiga(row), data = palinsestoData(row);
+  if (!can || !data || !_palSettAttiva() || !_palSett.giorni[g]) return;
+  if (_palSett.giorni[g].canali[can]) { aggiornaSegnaliPalinsesto(); return; }
+  try {
+    const r = await fetch(`/api/palinsesto?canale=${encodeURIComponent(can)}&data=${data}`, { cache: 'no-store' });
+    const pal = await r.json();
+    if (_palSettAttiva() && _palSett.giorni[g]) { _palSett.giorni[g].canali[can] = r.ok ? pal : { errore: 'rete' }; aggiornaSegnaliPalinsesto(); }
+  } catch {}
+}
+
+function chiudiMenuPalinsesto() {
+  _palMenu.style.display = 'none';
+  _palMenu.innerHTML = '';
+  _palRow = null; _palItems = []; _palIdx = -1;
+}
+
+async function apriMenuPalinsesto(row, btn) {
+  if (_palRow === row && _palMenu.style.display === 'block') { chiudiMenuPalinsesto(); return; }
+  hideAc();
+  const canale = canalePalinsesto(row);
+  const data   = palinsestoData(row);
+  const giorno = _palGiornoRiga(row);
+  const navGen = _navGen;
+  _palRow = row;
+  const giornoLbl = new Date(data + 'T12:00:00')
+    .toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  _palMenu.innerHTML =
+    `<div class="pal-head"><div class="pal-titolo"><b>${esc(canale || row.canale || '')}</b> · ${esc(giornoLbl)}</div>` +
+    `<input class="pal-filtro" type="text" placeholder="Cerca nel palinsesto…" autocomplete="off"></div>` +
+    `<div class="pal-avviso" style="display:none"></div>` +
+    `<div class="pal-lista"><div class="pal-msg">Carico il palinsesto…</div></div>`;
+  _palMenu.style.display = 'block';
+  _posizionaMenuPalinsesto(btn);
+
+  if (!canale) {   // box senza canale scelto
+    _palMenu.querySelector('.pal-lista').innerHTML = '<div class="pal-msg">Scegli prima il canale del box, sotto la miniatura.</div>';
+    return;
+  }
+  // Si rilegge sempre: il palinsesto può essere arrivato o cambiato
+  let pal;
+  try {
+    const res = await fetch(`/api/palinsesto?canale=${encodeURIComponent(canale)}&data=${data}`, { cache: 'no-store' });
+    pal = await res.json();
+    if (!res.ok) pal = { errore: 'rete' };
+  } catch { pal = { errore: 'rete' }; }
+  if (navGen !== _navGen || _palRow !== row) return;
+  if (_palSettAttiva() && _palSett.giorni[giorno]) {
+    _palSett.giorni[giorno].canali[canale] = pal;
+    aggiornaSegnaliPalinsesto();
+  }
+  const lista = _palMenu.querySelector('.pal-lista');
+  if (pal.errore === 'rete') { lista.innerHTML = '<div class="pal-msg">Il palinsesto in questo momento non risponde. Riprova tra poco.</div>'; return; }
+  // Canale senza palinsesto (non ancora arrivato o non presente): nessuna spiegazione, la riga resta da compilare
+  if (pal.errore || !pal.programmi?.length) { lista.innerHTML = '<div class="pal-msg">Nessun programma.</div>'; return; }
+  const st = _statoRiga(row, pal);
+  const avviso = _palMenu.querySelector('.pal-avviso');
+  if (st) { avviso.textContent = st.msg; avviso.style.display = ''; }
+  else if (pal.fonte === 'copia') { avviso.textContent = 'TV Menu non risponde: questo è l’ultimo palinsesto letto.'; avviso.style.display = ''; }
+  const filtro = _palMenu.querySelector('.pal-filtro');
+  filtro.addEventListener('input', () => _disegnaListaPalinsesto(pal, row, filtro.value, st));
+  filtro.addEventListener('keydown', e => {
+    if      (e.key === 'ArrowDown') { e.preventDefault(); _muoviPalinsesto(1); }
+    else if (e.key === 'ArrowUp')   { e.preventDefault(); _muoviPalinsesto(-1); }
+    else if (e.key === 'Enter' && _palIdx >= 0) { e.preventDefault(); scegliProgramma(pal, _palItems[_palIdx]); }
+    else if (e.key === 'Escape')    { e.preventDefault(); chiudiMenuPalinsesto(); }
+  });
+  _disegnaListaPalinsesto(pal, row, '', st);
+  filtro.focus();
+}
+
+function _posizionaMenuPalinsesto(btn) {
+  const r = btn.getBoundingClientRect();
+  const h = _palMenu.offsetHeight || 420;
+  const w = _palMenu.offsetWidth  || 440;
+  _palMenu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+  const sotto = window.innerHeight - r.bottom;
+  _palMenu.style.top = (sotto >= h + 8 || sotto >= r.top ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+}
+
+function _disegnaListaPalinsesto(pal, row, testo, st) {
+  const lista = _palMenu.querySelector('.pal-lista');
+  const norm  = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const q     = norm(testo.trim());
+  _palItems = pal.programmi.filter(p => !q || norm(`${p.titolo} ${p.sottotit} ${p.tipo}`).includes(q));
+  lista.innerHTML = '';
+  if (!_palItems.length) { lista.innerHTML = '<div class="pal-msg">Nessun programma trovato.</div>'; _palIdx = -1; return; }
+  const attuale   = row.pal && row.pal.data === pal.data && row.pal.codemit === pal.codemit ? row.pal.minuti : null;
+  const suggerito = st?.suggerito ?? null;
+  const target    = suggerito ?? attuale ?? _palMinuti(row.orario);
+  let vicino = 0, notteMostrata = false;
+  _palItems.forEach((p, i) => {
+    if (p.minuti >= 1440 && !notteMostrata) {
+      notteMostrata = true;
+      const n = document.createElement('div'); n.className = 'pal-notte'; n.textContent = 'Dopo mezzanotte';
+      lista.appendChild(n);
+    }
+    const div = document.createElement('div');
+    div.className = 'pal-item' + (p.minuti === attuale ? ' pal-attuale' : '') + (p.minuti === suggerito ? ' pal-suggerito' : '');
+    const stag = p.tipo.toLowerCase().startsWith('film') ? '' : p.stagione;
+    const meta = [p.tipo, stag, p.puntata ? `ep. ${p.puntata}` : ''].filter(Boolean).join(' · ');
+    div.innerHTML = `<span class="pal-ora">${esc(p.orario)}</span>` +
+      `<span class="pal-tit">${esc(p.titolo)}${p.sottotit ? `<small>${esc(p.sottotit)}</small>` : ''}</span>` +
+      `<span class="pal-meta">${esc(meta)}</span>`;
+    div.addEventListener('mousedown', e => { e.preventDefault(); scegliProgramma(pal, p); });
+    div.addEventListener('mouseover', () => { _palIdx = i; _evidenziaPalinsesto(); });
+    lista.appendChild(div);
+    if (target != null && p.minuti <= target) vicino = i;
+  });
+  _palIdx = q ? 0 : (target != null ? vicino : -1);
+  _evidenziaPalinsesto();
+  const el = lista.querySelectorAll('.pal-item')[_palIdx];
+  if (el && !q) lista.scrollTop = Math.max(0, el.offsetTop - lista.offsetTop - 60);
+}
+
+function _evidenziaPalinsesto() {
+  _palMenu.querySelectorAll('.pal-item').forEach((el, i) => el.classList.toggle('pal-sel', i === _palIdx));
+}
+
+function _muoviPalinsesto(dir) {
+  if (!_palItems.length) return;
+  _palIdx = Math.max(0, Math.min(_palItems.length - 1, _palIdx + dir));
+  _evidenziaPalinsesto();
+  _palMenu.querySelectorAll('.pal-item')[_palIdx]?.scrollIntoView({ block: 'nearest' });
+}
+
+// Titolo, tipo, anno (film) o stagione dal programma; personaggio e trama mai toccati.
+// Restituisce i campi scritti (servono per togliere una proposta superata).
+function _palCompila(row, p, soloVuoti = false) {
+  const tipoLow = (p.tipo || '').toLowerCase();
+  const isFilm  = p.codtipo === 'FILM' || p.codtipo === 'FILMTV'
+               || tipoLow.startsWith('film') || tipoLow.startsWith('corto');
+  const scritti = {};
+  const metti = (k, v) => { if (v && (!soloVuoti || !(row[k] || '').trim())) { row[k] = v; scritti[k] = v; } };
+  if (!soloVuoti) { row.titolo = p.titolo; row.tipo = isFilm ? 'Film' : 'Programma TV'; }
+  if (isFilm) metti('anno', /^\d{4}$/.test(p.stagione) ? p.stagione : '');
+  else { const st = (String(p.stagione || '').match(/(\d+)/) || [])[1] || ''; metti('stagione', /^(19|20)\d\d$/.test(st) ? '' : st); }
+  return scritti;
+}
+
+function _palAggancio(pal, p) {
+  return {
+    codemit: pal.codemit, canale: pal.canale, data: pal.data,
+    minuti: p.minuti, orario: p.orario, titolo: p.titolo,
+    conduce: p.conduce || '', sottotit: p.sottotit || '', puntata: p.puntata ?? null,
+    progr: p.progr, letto_il: pal.letto_il,
+  };
+}
+
+// Proposte dal palinsesto nelle righe non ancora attivate ("copiato"):
+// - riga vuota o già proposta dall'app → il programma a quell'orario ESATTO (niente → si svuota)
+// - titolo non venuto dal palinsesto → si aggancia solo se è lo stesso programma, altrimenti segnale
+function _palProponi() {
+  if (!_palSettAttiva() || currentWeek?.chiusa || document.body.classList.contains('sola-lettura')) return false;
+  let cambiate = false;
+  currentRows.forEach(row => {
+    if (row._separator || row.colore !== 'copiato' || row.spunta || row.pal || !palinsestoDisponibile(row)) return;
+    const pal = _palDelGiorno(row);
+    if (!pal || pal.errore || !pal.programmi?.length) return;
+    const min  = _palMinuti(row.orario);
+    const prog = min == null ? null : pal.programmi.find(p => p.minuti === min);
+    const pp   = row.pal_proposta;
+    if (pp?.titolo_suo) {   // titolo non venuto dal palinsesto: mai sovrascritto
+      if (prog && _palStessoTitolo(prog.titolo, row.titolo)) {
+        if (pp.minuti === prog.minuti && pp.titolo === prog.titolo && pp.codemit === pal.codemit && pp.data === pal.data) return;
+        row.pal_proposta = { ..._palAggancio(pal, prog), campi: pp.campi || {}, titolo_suo: true };
+      } else delete row.pal_proposta;   // diventa un segnale "!"
+      cambiate = true;
+      return;
+    }
+    if (pp || !(row.titolo || '').trim()) {
+      if (prog) {
+        if (pp && pp.minuti === prog.minuti && pp.titolo === prog.titolo && pp.codemit === pal.codemit && pp.data === pal.data) return;
+        if (pp?.campi) Object.entries(pp.campi).forEach(([k, v]) => { if (row[k] === v) row[k] = ''; });
+        const campi = _palCompila(row, prog);
+        row.pal_proposta = { ..._palAggancio(pal, prog), campi };
+        cambiate = true;
+      } else if (pp) {
+        row.titolo = '';
+        Object.entries(pp.campi || {}).forEach(([k, v]) => { if (row[k] === v) row[k] = ''; });
+        delete row.pal_proposta;
+        cambiate = true;
+      }
+    } else if (prog && _palStessoTitolo(prog.titolo, row.titolo)) {
+      row.pal_proposta = { ..._palAggancio(pal, prog), campi: _palCompila(row, prog, true), titolo_suo: true };
+      cambiate = true;
+    }
+  });
+  return cambiate;
+}
+
+function scegliProgramma(pal, p) {
+  const row = _palRow;
+  if (!row || !p) return;
+  row.orario = p.orario;
+  _palCompila(row, p);
+  row.pal = _palAggancio(pal, p);
+  delete row.pal_proposta;
+  chiudiMenuPalinsesto();
+  renderTable();
+  markDirty();
+  showStatus(`Programma scelto: ${p.orario} ${p.titolo}`, 'success');
+}
+
+document.addEventListener('mousedown', e => {
+  if (_palMenu.style.display === 'block' && !_palMenu.contains(e.target) && !e.target.closest('.pal-btn'))
+    chiudiMenuPalinsesto();
+});
+window.addEventListener('resize', () => { if (_palMenu.style.display === 'block') chiudiMenuPalinsesto(); });
+// Dopo ogni ridisegno del timone, rimetti i segnali sulle barre dei canali, sui giorni e il riepilogo
+{
+  const _renderTableBase = renderTable;
+  renderTable = function (...args) {
+    const r = _renderTableBase.apply(this, args);
+    if (_palSett) aggiornaSegnaliPalinsesto();
+    return r;
+  };
+}
+
 function setupTitoloAutocomplete(td, tr, row) {
   td.addEventListener('input', () => {
     const text = td.textContent.trim();
@@ -7185,7 +8090,7 @@ function startRemotePolling(key) {
       if (myNavGen !== _navGen) return;
       const data    = await res.json();
       if (myNavGen !== _navGen) return;
-      const newRows = applyTemplate(key, data.rows || []);
+      const newRows = _applicaPrec(applyTemplate(key, data.rows || []), data.prec);
       const diff    = computeDiff(currentRows, newRows);
       if (diff.length) {
         showDiffPanel(diff, newRows, mtime);
@@ -7407,6 +8312,7 @@ function toggleSpunta(row, btn, tr) {
   row.spunta = !row.spunta;
   btn.classList.toggle('spuntata', row.spunta);
   btn.title = row.spunta ? 'Lavorata — clic per rimuovere spunta' : 'Segna come lavorata';
+  if (_palSett) aggiornaSegnaliPalinsesto();   // la spunta cambia il segnale del palinsesto
 
   if (row.spunta && (row.colore === 'copiato' || row.colore === 'grigio')) {
     setRowColor(tr, row, '');

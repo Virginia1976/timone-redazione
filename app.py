@@ -557,9 +557,44 @@ def load(key):
     timone = timone_from_key(key)
     d      = resolve_week_dir(timone) if timone else DATA_DIR
     path   = d / f'{key}.json'
-    if path.exists():
-        return jsonify(json.loads(path.read_text('utf-8')))
-    return jsonify({'rows': []})
+    data   = json.loads(path.read_text('utf-8')) if path.exists() else {'rows': []}
+    # Righe mai toccate: orario e canale proposti dalle settimane precedenti
+    if timone in _PAL_TIMONI_OK and re.match(r'^\d{4}-\d{2}-\d{2}$', d.name):
+        pagina = key.split('_', 1)[1] if '_' in key else ''
+        if pagina in _PAL_GIORNI or pagina in _PAL_PAGINE_GIORNO.get(timone, ()):
+            try:
+                data['prec'] = valori_settimane_prec(key, d.name)
+            except Exception:
+                pass
+    return jsonify(data)
+
+
+_PREC_CAMPI = ('orario', 'canale', 'sotto_canale')
+
+
+def valori_settimane_prec(key: str, week_id: str, quante: int = 4) -> dict:
+    """{codice: {orario, canale, sotto_canale}} dalle settimane precedenti: per ogni campo
+    il valore più recente non vuoto, risalendo al massimo di `quante` settimane."""
+    out: dict = {}
+    dal = date_.fromisoformat(week_id)
+    for n in range(1, quante + 1):
+        path = DATA_DIR / (dal - timedelta(days=7 * n)).isoformat() / f'{key}.json'
+        if not path.exists():
+            continue
+        try:
+            rows = json.loads(path.read_text('utf-8')).get('rows', [])
+        except Exception:
+            continue
+        for r in rows:
+            cod = r.get('codice') if isinstance(r, dict) and not r.get('_separator') else None
+            if not cod:
+                continue
+            voce = out.setdefault(cod, {})
+            for c in _PREC_CAMPI:
+                v = r.get(c)
+                if c not in voce and isinstance(v, str) and v.strip():
+                    voce[c] = v.strip()
+    return {k: v for k, v in out.items() if v}
 
 
 def _versioni_di(path: pathlib.Path) -> list[tuple[str, pathlib.Path]]:
@@ -1152,6 +1187,349 @@ def autocomplete_titoli():
         return jsonify([])
 
 
+# ── Palinsesti TV Menu (SOLA LETTURA) ─────────────────────────────────────────
+# Dato il canale come è scritto nel timone e un giorno, legge da TV Menu la
+# giornata TV (da orainizio, di solito le 6, fino alla stessa ora del giorno
+# dopo) e la conserva in data/_palinsesti/<data>/<codemit>.json.
+# Solo endpoint di lettura: login, emitdes/custom/findAllEnabled, veventi/findAll.
+PALINSESTI_DIR = DATA_DIR / '_palinsesti'
+
+# Nomi dei timoni che non coincidono con quelli di TV Menu (chiave normalizzata)
+_CANALI_TVMENU = {
+    'canale5': 'Can5', 'cine34': 'CIN34', 'italia1': 'Ita1', 'italia2': 'IT2',
+    'la7d': 'LA7D', 'la7cinema': 'LA7D', 'nove': 'RETEA', 'rai1': 'Rai1',
+    'rai2': 'Rai2', 'rai3': 'Rai3', 'raimovie': 'RSCINE', 'raipremium': 'RSPREM',
+    'realtime': 'DISREA', 'topcrime': 'TCRIME', 'tv8': 'TMC2', 'canale20': '20',
+    'skycinema1': 'SKY1', 'skycinemauno': 'SKY1', 'skycinemafamily': 'SKY3',
+    'skycinemacollection': 'SKY169', 'skycinemastories': 'CNI',
+    'skycinemaromance': 'SKYAUT', 'skycinemadrama': 'SKYCLA',
+    'skycinemacomedy': 'SKYITA', 'skycinemaaction': 'SKYMAX',
+    'skycinemasuspense': 'SKY3D',
+    # Varianti scritte a mano nei timoni (soprattutto TvMia). "R4" no: Rai 4 o Rete 4?
+    'raiuno': 'Rai1', 'raidue': 'Rai2', 'raitre': 'Rai3', 'r2': 'Rai2',
+    'it1': 'Ita1', 'la7c': 'LA7D',
+}
+_canali_tvmenu_cache: list = []
+_tz_roma = None
+
+
+def _norm_canale(s: str) -> str:
+    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode()
+    return re.sub(r'[^a-z0-9]', '', s.lower())
+
+
+def _et50_post(path: str, body: dict):
+    """POST di LETTURA verso TV Menu, con un nuovo login se la sessione è scaduta."""
+    global _et50_ok
+    if not _et50_ok:
+        et50_login()
+    r = _et50.post(f'{ET50_BASE}/{path}', json=body, timeout=30)
+    if r.status_code == 401:
+        _et50_ok = False
+        et50_login()
+        r = _et50.post(f'{ET50_BASE}/{path}', json=body, timeout=30)
+    r.raise_for_status()
+    return r.json()
+
+
+def _canali_tvmenu() -> list:
+    """Elenco canali di TV Menu: letto una volta e conservato in _palinsesti/_canali.json."""
+    global _canali_tvmenu_cache
+    if _canali_tvmenu_cache:
+        return _canali_tvmenu_cache
+    path = PALINSESTI_DIR / '_canali.json'
+    if path.exists():
+        _canali_tvmenu_cache = json.loads(path.read_text('utf-8'))
+        return _canali_tvmenu_cache
+    can = _et50_post('emitdes/custom/findAllEnabled', {}) or []
+    PALINSESTI_DIR.mkdir(exist_ok=True)
+    path.write_text(json.dumps(can, ensure_ascii=False), 'utf-8')
+    _canali_tvmenu_cache = can
+    return can
+
+
+def canale_tvmenu(nome: str) -> dict | None:
+    """'RAI 1' → {'codemit': 'Rai1', 'descemit': 'Rai 1', 'orainizio': 360}."""
+    k = _norm_canale(nome)
+    if not k:
+        return None
+    can = _canali_tvmenu()
+    cod = _CANALI_TVMENU.get(k)
+    for c in can:
+        if (cod and c.get('codemit') == cod) or (not cod and k in (
+                _norm_canale(c.get('codemit', '')), _norm_canale(c.get('descemit', '')))):
+            try:
+                ora = int(c.get('orainizio') or 360)
+            except ValueError:
+                ora = 360
+            return {'codemit': c['codemit'], 'descemit': c.get('descemit', ''), 'orainizio': ora}
+    return None
+
+
+def _veventi_giorno(codemit: str, giorno: date_, memo: dict | None = None) -> list:
+    if memo is not None:
+        k = (codemit, giorno)
+        if k not in memo:
+            memo[k] = _veventi_giorno(codemit, giorno)
+        return memo[k]
+    global _tz_roma
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    _tz_roma = _tz_roma or ZoneInfo('Europe/Rome')
+    iso = (datetime(giorno.year, giorno.month, giorno.day, tzinfo=_tz_roma)
+           .astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z'))
+    body = {'$where': {'codemit': codemit, 'datapgm': iso}, '$orderby': ['datapgm', 'progr']}
+    try:
+        return _et50_post('veventi/findAll', body) or []
+    except requests.RequestException:
+        _time.sleep(0.4)                  # un secondo tentativo: a volte TV Menu rifiuta una lettura
+        return _et50_post('veventi/findAll', body) or []
+
+
+def _hhmm(minuti: int) -> str:
+    minuti %= 1440
+    return f'{minuti // 60}.{minuti % 60:02d}'
+
+
+def leggi_palinsesto(can: dict, giorno: date_, memo: dict | None = None) -> dict:
+    """Giornata TV di un canale: eventi del giorno da orainizio + notte dal giorno dopo."""
+    inizio = can['orainizio']
+    oggi = [e for e in _veventi_giorno(can['codemit'], giorno, memo) if int(e.get('orapgm') or 0) >= inizio]
+    notte = [e for e in _veventi_giorno(can['codemit'], giorno + timedelta(days=1), memo)
+             if int(e.get('orapgm') or 0) < inizio]
+    programmi = []
+    for e, dopo in [(e, False) for e in oggi] + [(e, True) for e in notte]:
+        m = int(e.get('orapgm') or 0)
+        programmi.append({
+            'minuti':    m + (1440 if dopo else 0),   # minuti dalla mezzanotte del giorno
+            'orario':    _hhmm(m),
+            'titolo':    (e.get('titolo') or '').strip(),
+            'sottotit':  (e.get('sottotit') or '').strip(),
+            'tipo':      (e.get('desctipo') or '').strip(),
+            'codtipo':   e.get('codtipo') or '',
+            'stagione':  (e.get('annoedizione') or '').strip(),
+            'puntata':   e.get('puntata'),
+            'conduce':   (e.get('conduce') or '').strip(),
+            'regia':     (e.get('regia') or '').strip(),
+            'prima':     e.get('fprima'),
+            'codice':    e.get('codice') or '',
+            'progr':     e.get('progr'),
+            'datapgm':   e.get('datapgm'),
+        })
+    return {
+        'canale':    can['descemit'],
+        'codemit':   can['codemit'],
+        'data':      giorno.isoformat(),
+        'letto_il':  _time.strftime('%Y-%m-%d %H:%M:%S'),
+        'programmi': programmi,
+    }
+
+
+def _path_palinsesto(codemit: str, data: str) -> pathlib.Path:
+    return PALINSESTI_DIR / data / f"{re.sub(r'[^A-Za-z0-9_+-]', '_', codemit)}.json"
+
+
+def palinsesto_canale(nome: str, data: str, memo: dict | None = None) -> dict:
+    """Rilegge sempre da TV Menu e aggiorna la copia conservata.
+    Se TV Menu non risponde, restituisce l'ultima copia (fonte='copia').
+    Esito con 'errore' = 'canale' (non collegato) o 'rete' (niente TV Menu, niente copia)."""
+    try:
+        can = canale_tvmenu(nome)
+    except Exception as e:
+        print(f'[PALINSESTO] Elenco canali non disponibile: {e}')
+        return {'errore': 'rete', 'canale_timone': nome}
+    if not can:
+        return {'errore': 'canale', 'canale_timone': nome}
+    path = _path_palinsesto(can['codemit'], data)
+    try:
+        pal = leggi_palinsesto(can, date_.fromisoformat(data), memo)
+        pal['fonte'] = 'tvmenu'
+        if pal['programmi']:   # un palinsesto vuoto non si conserva: può arrivare più tardi
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with _get_file_lock(path):
+                tmp = path.with_suffix('.tmp')
+                tmp.write_text(json.dumps(pal, ensure_ascii=False, indent=1), 'utf-8')
+                tmp.rename(path)
+    except Exception as e:
+        print(f'[PALINSESTO] TV Menu non risponde ({nome} {data}): {e}')
+        if not path.exists():
+            return {'errore': 'rete', 'canale_timone': nome}
+        pal = json.loads(path.read_text('utf-8'))
+        pal['fonte'] = 'copia'
+    pal['canale_timone'] = nome
+    return pal
+
+
+@app.route('/api/palinsesto')
+def api_palinsesto():
+    """?canale=RAI 1&data=2026-11-02 → giornata TV (riletta da TV Menu)."""
+    nome = request.args.get('canale', '').strip()
+    data = request.args.get('data', '').strip()
+    if not re.match(r'^\d{4}-\d{2}-\d{2}$', data):
+        return jsonify({'error': 'data non valida'}), 400
+    return jsonify(palinsesto_canale(nome, data))
+
+
+_PAL_GIORNI = ('sabato', 'domenica', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi')
+_PAL_NON_CANALI = re.compile(r'^(sabato|domenica|luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì])$', re.I)
+_PAL_CAMPI_RIGA = ('id', 'codice', 'canale', 'sotto_canale', 'orario', 'titolo', 'spunta', 'pal', 'colore', 'pal_proposta')
+_PAL_TIMONI_OK = ('nuovotv', 'dipiutv', 'tvmia')
+# Pagine speciali con il giorno scritto in ogni riga (TvMia: Scontorni faccette)
+_PAL_PAGINE_GIORNO = {'tvmia': ('scontorni',)}
+
+
+def _giorno_da_etichetta(s: str) -> str:
+    """'Lunedì' → 'lunedi' ('' se non è un giorno)."""
+    k = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().strip().lower()
+    return k if k in _PAL_GIORNI else ''
+
+# Box con più canali (DipiùTV): il canale vero è nel sottocanale scelto dal menu.
+# (etichetta mostrata/salvata, nome del canale per TV Menu) — uguale alla pagina.
+PAL_BOX = {
+    'Sky Cinema': [('Uno', 'Sky Cinema Uno'), ('Family', 'Sky Cinema Family'),
+                   ('Collection', 'Sky Cinema Collection'), ('Stories', 'Sky Cinema Stories'),
+                   ('Romance', 'Sky Cinema Romance'), ('Drama', 'Sky Cinema Drama'),
+                   ('Comedy', 'Sky Cinema Comedy'), ('Action', 'Sky Cinema Action'),
+                   ('Suspense', 'Sky Cinema Suspense')],
+    'Radio': [('Radio 1', 'Radio 1'), ('Radio 2', 'Radio 2'), ('Radio 3', 'Radio 3'),
+              ('Radio 105', 'Radio 105'), ('RDS', 'RDS'), ('RTL 102.5', 'Radio RTL 102.5'),
+              ('Radio Italia', 'Radio Italia'), ('Radio Kiss Kiss', 'Radio Kiss Kiss'),
+              ('Radio Deejay', 'Radio Deejay'), ('Radio Monte Carlo', 'Radio Monte Carlo'),
+              ('Radio Capital', 'Radio Capital'), ('m2o', 'Radio M2O')],
+}
+_PAL_BOX_ALIAS = {'1': 'Uno', 'skycinema1': 'Uno', 'rtl': 'RTL 102.5', 'rtl1025': 'RTL 102.5',
+                  'kisskiss': 'Radio Kiss Kiss', 'deejay': 'Radio Deejay', 'montecarlo': 'Radio Monte Carlo',
+                  'rmc': 'Radio Monte Carlo', '105': 'Radio 105', 'capital': 'Radio Capital'}
+
+
+def _voce_box(box: str, sotto: str):
+    k = _norm_canale(sotto)
+    if not k:
+        return None
+    k2 = k[len('skycinema'):] if box == 'Sky Cinema' and k.startswith('skycinema') and len(k) > 9 else k
+    alias = _PAL_BOX_ALIAS.get(k) or _PAL_BOX_ALIAS.get(k2)
+    for etich, nome in PAL_BOX[box]:
+        if alias == etich or k2 in (_norm_canale(etich), _norm_canale(nome)) or k == _norm_canale(nome):
+            return etich, nome
+    return None
+
+
+def canale_palinsesto(r: dict) -> str:
+    """Nome del canale da cercare su TV Menu per una riga ('' se non c'è)."""
+    can = (r.get('canale') or '').strip()
+    if can in PAL_BOX:
+        v = _voce_box(can, r.get('sotto_canale') or '')
+        return v[1] if v else ''
+    return '' if (not can or _PAL_NON_CANALI.match(can)) else can
+
+
+@app.route('/api/palinsesti-settimana', methods=['POST'])
+def api_palinsesti_settimana():
+    """Body {timone, week_id} → per ogni giorno della settimana: data, righe (campi essenziali)
+    e giornata TV di ogni canale delle righe. Serve ai segnali dei giorni non aperti."""
+    body    = request.get_json(force=True, silent=True) or {}
+    timone  = str(body.get('timone', '')).strip()
+    week_id = str(body.get('week_id', '')).strip()
+    if timone not in _PAL_TIMONI_OK or not re.match(r'^\d{4}-\d{2}-\d{2}$', week_id):
+        return jsonify({'error': 'richiesta non valida'}), 400
+    dal = date_.fromisoformat(week_id)
+    giorni, lavori = {}, []
+    for off, g in enumerate(_PAL_GIORNI):
+        path = DATA_DIR / week_id / f'{timone}_{g}.json'
+        try:
+            rows = json.loads(path.read_text('utf-8')).get('rows', []) if path.exists() else []
+        except Exception:
+            rows = []
+        data = (dal + timedelta(days=off)).isoformat()
+        righe = [{k: r[k] for k in _PAL_CAMPI_RIGA if k in r} for r in rows if not r.get('_separator')]
+        canali = sorted({canale_palinsesto(r) for r in righe} - {''})
+        giorni[g] = {'data': data, 'righe': righe, 'canali': {}}
+        lavori += [(g, c, data) for c in canali]
+    # Pagine con il giorno in ogni riga: i canali si leggono nel giorno della riga
+    for pg in _PAL_PAGINE_GIORNO.get(timone, ()):
+        path = DATA_DIR / week_id / f'{timone}_{pg}.json'
+        try:
+            rows = json.loads(path.read_text('utf-8')).get('rows', []) if path.exists() else []
+        except Exception:
+            rows = []
+        righe = [dict({k: r[k] for k in _PAL_CAMPI_RIGA if k in r}, giorno=r.get('giorno', ''))
+                 for r in rows if not r.get('_separator')]
+        giorni[pg] = {'righe': righe, 'pagina_giorni': True}
+        gia = {(g, c) for g, c, _ in lavori}
+        for r in righe:
+            g, c = _giorno_da_etichetta(r['giorno']), canale_palinsesto(r)
+            if g and c and (g, c) not in gia:
+                gia.add((g, c))
+                lavori.append((g, c, giorni[g]['data']))
+    try:
+        _canali_tvmenu()
+        if not _et50_ok:
+            et50_login()
+    except Exception:
+        pass
+    memo: dict = {}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        esiti = list(ex.map(lambda l: palinsesto_canale(l[1], l[2], memo), lavori))
+    for (g, c, _), pal in zip(lavori, esiti):
+        giorni[g]['canali'][c] = pal
+    return jsonify({'week_id': week_id, 'letto_il': _time.strftime('%H.%M'), 'giorni': giorni})
+
+
+@app.route('/api/canali-tvmenu')
+def api_canali_tvmenu():
+    """Canali di TV Menu per il menu del canale: nomi, nomi riconosciuti (scritte già
+    presenti nei timoni → nome di TV Menu) e i più usati nel timone indicato (in cima)."""
+    timone = request.args.get('timone', '').strip()
+    try:
+        can = _canali_tvmenu()
+    except Exception:
+        can = []
+    per_cod = {c.get('codemit'): (c.get('descemit') or '').strip() for c in can}
+    nomi = sorted(set(per_cod.values()) - {''}, key=str.lower)
+    alias = {}
+    for c in can:
+        d = (c.get('descemit') or '').strip()
+        for k in (_norm_canale(c.get('codemit', '')), _norm_canale(d)):
+            if k and d:
+                alias.setdefault(k, d)
+    for k, cod in _CANALI_TVMENU.items():
+        if per_cod.get(cod):
+            alias[k] = per_cod[cod]
+    frequenti = []
+    if timone in _PAL_TIMONI_OK:
+        conta: dict = {}
+        for f in DATA_DIR.glob(f'20*/{timone}_*.json'):
+            try:
+                rows = json.loads(f.read_text('utf-8')).get('rows', [])
+            except Exception:
+                continue
+            for r in rows:
+                d = alias.get(_norm_canale((r.get('canale') or '') if isinstance(r, dict) else ''))
+                if d:
+                    conta[d] = conta.get(d, 0) + 1
+        frequenti = [d for d, n in sorted(conta.items(), key=lambda x: -x[1]) if n >= 5][:20]
+    return jsonify({'canali': nomi, 'alias': alias, 'frequenti': frequenti})
+
+
+@app.route('/api/palinsesti-giorno', methods=['POST'])
+def api_palinsesti_giorno():
+    """Body {data, canali: [...]} → {canale: giornata TV} per tutti i canali di un giorno."""
+    body   = request.get_json(force=True, silent=True) or {}
+    data   = str(body.get('data', '')).strip()
+    canali = [str(c).strip() for c in (body.get('canali') or []) if str(c).strip()][:60]
+    if not re.match(r'^\d{4}-\d{2}-\d{2}$', data):
+        return jsonify({'error': 'data non valida'}), 400
+    try:
+        _canali_tvmenu()          # elenco canali e login prima di partire in parallelo
+        if not _et50_ok:
+            et50_login()
+    except Exception:
+        pass
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        esiti = dict(zip(canali, ex.map(lambda n: palinsesto_canale(n, data), canali)))
+    return jsonify({'data': data, 'letto_il': _time.strftime('%H.%M'), 'canali': esiti})
+
+
 def _cast_da_titolo(titolo: str) -> list:
     """Cerca il titolo in InfoTv (TV, film, sport) e restituisce i nomi del cast."""
     body = {
@@ -1656,4 +2034,6 @@ if __name__ == '__main__':
     _cert = os.environ.get('SSL_CERT')
     _key = os.environ.get('SSL_KEY')
     _ssl = (_cert, _key) if _cert and _key else None
-    app.run(host='0.0.0.0', port=5010, debug=_debug, use_reloader=False, ssl_context=_ssl)
+    _host = os.environ.get('HOST', '0.0.0.0')
+    _port = int(os.environ.get('PORT', '5010'))
+    app.run(host=_host, port=_port, debug=_debug, use_reloader=False, ssl_context=_ssl)

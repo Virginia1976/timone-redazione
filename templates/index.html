@@ -1201,7 +1201,7 @@ tr.pal-lampo > td { transition: background .3s; background: #dbeafe !important; 
   width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
   padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
 }
-#pal-menu .pal-lista { max-height: 340px; overflow-y: auto; }
+#pal-menu .pal-lista { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
 #pal-menu .pal-item {
   display: flex; gap: 10px; align-items: baseline; padding: 7px 12px;
   cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9;
@@ -5242,7 +5242,7 @@ function buildRow(row, i, tbody, colsOverride) {
       td.className = 'td-orario';
       const inp = document.createElement('input');
       inp.type = 'text'; inp.className = 'orario-input';
-      inp.placeholder = '21:20'; inp.value = row[col.key] || '';
+      inp.value = row[col.key] || '';
       inp.maxLength = 5;
       inp.addEventListener('input', () => { row[col.key] = inp.value; markDirty(); });
       if (palinsestoDisponibile(row)) {
@@ -7477,16 +7477,26 @@ async function apriMenuPalinsesto(row, btn) {
     else if (e.key === 'Escape')    { e.preventDefault(); chiudiMenuPalinsesto(); }
   });
   _disegnaListaPalinsesto(pal, row, '', st);
+  _posizionaMenuPalinsesto(btn);   // l'elenco è arrivato: il menu è più alto, va rimesso dove c'è spazio
   filtro.focus();
 }
 
 function _posizionaMenuPalinsesto(btn) {
+  if (!btn.isConnected) return;
+  const lista = _palMenu.querySelector('.pal-lista');
+  if (lista) lista.style.maxHeight = '';
   const r = btn.getBoundingClientRect();
-  const h = _palMenu.offsetHeight || 420;
-  const w = _palMenu.offsetWidth  || 440;
+  const w = _palMenu.offsetWidth || 440;
   _palMenu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
-  const sotto = window.innerHeight - r.bottom;
-  _palMenu.style.top = (sotto >= h + 8 || sotto >= r.top ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+  const sotto = window.innerHeight - r.bottom - 12;
+  const sopra = r.top - 12;
+  const giu   = sotto >= _palMenu.offsetHeight || sotto >= sopra;
+  // Il menu non deve mai uscire dallo schermo: se serve, l'elenco si accorcia e si scorre dentro
+  const spazio = giu ? sotto : sopra;
+  const troppo = _palMenu.offsetHeight - spazio;
+  if (troppo > 0 && lista) lista.style.maxHeight = Math.max(120, lista.offsetHeight - troppo) + 'px';
+  if (giu) { _palMenu.style.top = (r.bottom + 4) + 'px'; _palMenu.style.bottom = 'auto'; }
+  else     { _palMenu.style.top = 'auto'; _palMenu.style.bottom = (window.innerHeight - r.top + 4) + 'px'; }
 }
 
 function _disegnaListaPalinsesto(pal, row, testo, st) {
@@ -7565,7 +7575,24 @@ function _palProponi() {
   if (!_palSettAttiva() || currentWeek?.chiusa || document.body.classList.contains('sola-lettura')) return false;
   let cambiate = false;
   currentRows.forEach(row => {
-    if (row._separator || row.colore !== 'copiato' || row.spunta || row.pal || !palinsestoDisponibile(row)) return;
+    if (row._separator || row.pal || !palinsestoDisponibile(row)) return;
+    // Riga bianca mai lavorata (niente titolo, personaggio, trama): trattata come non lavorata
+    const vuota = !row.colore && ![row.titolo, row.personaggio, row.trama].some(x => (x || '').trim());
+    if (row.spunta || (row.colore !== 'copiato' && !vuota)) {
+      // Riga lavorata dal redattore o con spunta: si aggancia da sola se titolo e orario
+      // coincidono con il palinsesto. Il testo non si tocca.
+      if (!(row.titolo || '').trim()) return;
+      const palL = _palDelGiorno(row);
+      if (!palL || palL.errore || !palL.programmi?.length) return;
+      const minL  = _palMinuti(row.orario);
+      const progL = minL == null ? null : palL.programmi.find(p => p.minuti === minL);
+      if (progL && _palStessoTitolo(progL.titolo, row.titolo)) {
+        row.pal = _palAggancio(palL, progL);
+        delete row.pal_proposta;
+        cambiate = true;
+      }
+      return;
+    }
     const pal = _palDelGiorno(row);
     if (!pal || pal.errore || !pal.programmi?.length) return;
     const min  = _palMinuti(row.orario);
@@ -7585,6 +7612,7 @@ function _palProponi() {
         if (pp?.campi) Object.entries(pp.campi).forEach(([k, v]) => { if (row[k] === v) row[k] = ''; });
         const campi = _palCompila(row, prog);
         row.pal_proposta = { ..._palAggancio(pal, prog), campi };
+        if (vuota) row.colore = 'copiato';   // proposta dell'app: grigietto come le righe copiate
         cambiate = true;
       } else if (pp) {
         row.titolo = '';

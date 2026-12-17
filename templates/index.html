@@ -1001,6 +1001,15 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .btn-prjdia-tutti:disabled { opacity: .5; cursor: wait; }
 .btn-prjdia-tutti .btn-foto-chevron { font-size: 9px; opacity: .6; }
 .prjdia-menu .rfm-item:hover { background: #eff6ff; }
+/* Google righe espanse (admin only) */
+.btn-google-tutti {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 6px; border: 2px solid #f59e0b;
+  background: var(--card); font-size: 12px; font-weight: 600;
+  color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.btn-google-tutti:hover { background: #fffbeb; border-color: #d97706; }
+.btn-google-tutti:disabled { opacity: .5; cursor: wait; }
 .prjdia-pannello {
   position: fixed; inset: 0; z-index: 9000; display: none; pointer-events: none;
 }
@@ -4955,9 +4964,12 @@ function renderTable() {
         canvasSlot.appendChild(_makeCanvasTuttiBtn('parte2', groupField, 'Faccette'));
         canvasSlot.appendChild(_makePrjdiaTuttiBtn('parte1', groupField, 'parte sopra'));
         canvasSlot.appendChild(_makePrjdiaTuttiBtn('parte2', groupField, 'Faccette'));
+        canvasSlot.appendChild(_makeGoogleTuttiBtn('parte1', groupField, 'parte sopra'));
+        canvasSlot.appendChild(_makeGoogleTuttiBtn('parte2', groupField, 'Faccette'));
       } else {
         canvasSlot.appendChild(_makeCanvasTuttiBtn('tutto', groupField));
         canvasSlot.appendChild(_makePrjdiaTuttiBtn('tutto', groupField));
+        canvasSlot.appendChild(_makeGoogleTuttiBtn('tutto', groupField));
       }
     }
     updateAdminBar();
@@ -6791,6 +6803,58 @@ async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
   } finally {
     _prjdiaTuttiInCorso = false;
     document.querySelectorAll('.btn-prjdia-tutti').forEach(b => { b.disabled = false; });
+  }
+}
+
+// ── Google Immagini su tutte le righe espanse (admin only) ───────────────────
+// Per ogni riga espansa lavorata (non grigia, non proposta dall'app, non film) apre,
+// nell'ordine del timone, la stessa ricerca Google del pulsante sulla riga
+// (_googleImgUrl: anno + filtro "ultimo anno") e la canvas in Photoshop.
+let _googleTuttiInCorso = false;
+
+function _makeGoogleTuttiBtn(parte, groupField, etichetta) {
+  const btn = document.createElement('button');
+  btn.className = 'btn-google-tutti';
+  btn.title = 'Apre Google Immagini e la canvas di tutte le righe espanse lavorate (salta grigie, proposte e film)';
+  btn.textContent = '🌐 Google righe espanse' + (etichetta ? ' · ' + etichetta : '');
+  btn.disabled = _googleTuttiInCorso;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    apriGoogleRigheEspanse(parte, groupField);
+  });
+  return btn;
+}
+
+async function apriGoogleRigheEspanse(parte, groupField) {
+  if (_ruolo !== 'admin' || _googleTuttiInCorso) return;
+  const righe = _righeCanvasTutti(parte, groupField)
+    .filter(r => r.colore !== 'copiato' && (r.tipo || '') !== 'Film' && _googleImgUrl(r));
+  if (!righe.length) { showStatus('Nessuna riga espansa da cercare su Google', 'warn'); return; }
+  const cartella = getCartella() || '';
+
+  _googleTuttiInCorso = true;
+  document.querySelectorAll('.btn-google-tutti').forEach(b => { b.disabled = true; });
+  let aperte = 0;
+  try {
+    for (let i = 0; i < righe.length; i++) {
+      const row = righe[i];
+      showStatus(`Google righe espanse… ${i + 1}/${righe.length}`, 'info');
+      // Dalla seconda scheda in poi Chrome chiede il permesso "popup" per questo sito
+      window.open(_googleImgUrl(row), '_blank', 'noopener');
+      if (cartella && row.codice) {
+        try {
+          await fetch('http://127.0.0.1:5020/apri?path=' + encodeURIComponent(cartella + '/' + row.codice + '.tif'));
+        } catch {
+          showStatus('TimoneOpener non attivo — esegui install_server.command', 'error');
+        }
+      }
+      aperte++;
+      await new Promise(res => setTimeout(res, 700));   // mantiene l'ordine di schede e canvas
+    }
+    showStatus(`Google righe espanse: ${aperte} ricerche aperte`, 'ok');
+  } finally {
+    _googleTuttiInCorso = false;
+    document.querySelectorAll('.btn-google-tutti').forEach(b => { b.disabled = false; });
   }
 }
 

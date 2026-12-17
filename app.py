@@ -1651,11 +1651,14 @@ def _prjdia_post(body: dict):
 
 
 def _prjdia_anno_foto(f: dict) -> int:
-    d = str(f.get('data') or '')
-    if re.match(r'^\d{4}', d):
-        return int(d[:4])
+    """Anno della foto (campo 'anno'); 0 se al posto dell'anno c'è stagione/edizione.
+    Il campo 'data' NON si usa: spesso è la data di archiviazione in PRJDIA."""
     m = re.match(r'^(\d{4})', str(f.get('anno') or '').strip())
     return int(m.group(1)) if m else 0
+
+
+def _prjdia_data_num(f: dict) -> int:
+    return int(re.sub(r'\D', '', str(f.get('data') or ''))[:8] or 0)
 
 
 @app.route('/api/prjdia-proposte', methods=['POST'])
@@ -1714,13 +1717,18 @@ def api_prjdia_proposte():
     # Limite di anno: tranne film, telefilm e soap, solo foto dell'anno scorso o più recenti
     if tipo.lower() not in _PRJDIA_SENZA_LIMITE_ANNO:
         minimo = date_.today().year - 1
-        lista = [f for f in lista if _prjdia_anno_foto(f) >= minimo]
+        # Foto senza anno (stagione/edizione al posto dell'anno): passano solo se
+        # sotto c'è il filtro sulla stagione della riga
+        stag_filtra = bool(stag) and modo in ('avanzata', 'titolo')
+        lista = [f for f in lista
+                 if _prjdia_anno_foto(f) >= minimo
+                 or (_prjdia_anno_foto(f) == 0 and stag_filtra)]
     # Stagione indicata nella riga: SOLO foto di quella stagione (Avanzata e Titolo)
     if stag and modo in ('avanzata', 'titolo'):
         re_stag = re.compile(rf'^{re.escape(stag)}(?:a|ª)?\b', re.I)
         lista = [f for f in lista if re_stag.match(str(f.get('anno') or '').strip())]
-    # Dalla più recente
-    lista.sort(key=lambda f: -int(re.sub(r'\D', '', str(f.get('data') or ''))[:8] or 0))
+    # Dall'anno più recente; a parità di anno/stagione, prima le ultime messe in archivio
+    lista.sort(key=lambda f: (-_prjdia_anno_foto(f), -_prjdia_data_num(f)))
 
     foto = [{
         'area': f.get('idarea'), 'evento': f.get('idevento'), 'nufoto': f.get('nufoto'),

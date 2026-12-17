@@ -1622,6 +1622,153 @@ def autocomplete_personaggi():
         return jsonify([])
 
 
+# ── Ricerca PRJDIA su tutte le righe espanse (solo admin) ─────────────────────
+# Stesse tre ricerche dei pulsanti sulle righe (Nome / Titolo / Avanzata), fatte
+# dal server: restituisce le foto trovate per una riga, il browser le mostra in
+# un pannello e al clic scarica l'originale (che si apre in Photoshop).
+import base64 as _b64
+
+_PRJDIA_BIN = 'https://www.infotv.it/afo/rs/binaryitem'
+_PRJDIA_SENZA_LIMITE_ANNO = {'film', 'telefilm', 'soap'}
+
+
+def _prjdia_norm(s: str) -> str:
+    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z0-9]+', ' ', s).strip()
+
+
+def _prjdia_post(body: dict):
+    """POST alla ricerca PRJDIA con login automatico (e nuovo login se scaduto)."""
+    global _prjdia_ok
+    if not _prjdia_ok:
+        prjdia_login()
+    r = _prjdia.post(PRJDIA_SEARCH_API, json=body, timeout=20)
+    if r.status_code in (401, 403):
+        _prjdia_ok = False
+        prjdia_login()
+        r = _prjdia.post(PRJDIA_SEARCH_API, json=body, timeout=20)
+    return r
+
+
+def _prjdia_anno_foto(f: dict) -> int:
+    d = str(f.get('data') or '')
+    if re.match(r'^\d{4}', d):
+        return int(d[:4])
+    m = re.match(r'^(\d{4})', str(f.get('anno') or '').strip())
+    return int(m.group(1)) if m else 0
+
+
+@app.route('/api/prjdia-proposte', methods=['POST'])
+def api_prjdia_proposte():
+    """Body {modo: nome|titolo|avanzata, riga: {codice, tipo, titolo, personaggio, stagione}}
+    → {codice, esito: ok|nessuna|film_segnalare|vuota, foto: [...]}."""
+    if session.get('ruolo') != 'admin':
+        return jsonify({'error': 'solo admin'}), 403
+    body   = request.get_json(force=True, silent=True) or {}
+    modo   = str(body.get('modo', 'avanzata')).strip().lower()
+    riga   = body.get('riga') or {}
+    codice = str(riga.get('codice', '')).strip()
+    tipo   = str(riga.get('tipo', '')).strip()
+    titolo = str(riga.get('titolo', '')).strip()
+    nome   = str(riga.get('personaggio', '')).strip()
+    stag   = str(riga.get('stagione', '')).strip()
+    film   = tipo.lower() == 'film'
+
+    base = {"text": "", "film": True, "tv": True, "personaggi": True, "sport": False,
+            "filter": "1", "scheda": True, "foto": True, "tvmenu": False, "onlyfoto": False,
+            "usableByTvmenu": False, "incomplete": False, "parameters": [], "area": None}
+    if modo == 'nome':
+        if not nome:
+            return jsonify({'codice': codice, 'esito': 'vuota', 'foto': []})
+        base.update(text=nome, filter='2')
+    elif modo == 'titolo':
+        if not titolo:
+            return jsonify({'codice': codice, 'esito': 'vuota', 'foto': []})
+        base.update(text=titolo)
+    else:
+        if not titolo or not nome:
+            return jsonify({'codice': codice, 'esito': 'vuota', 'foto': []})
+        base.update(personaggi=False, area=1 if film else 2, parameters=[
+            {"id": "titolo",     "nome": "Titolo",   "valore": titolo},
+            {"id": "didascalia", "nome": "Soggetti", "valore": nome},
+        ])
+
+    try:
+        r = _prjdia_post(base)
+        if r.status_code != 200:
+            return jsonify({'codice': codice, 'esito': 'errore', 'foto': [],
+                            'error': f'PRJDIA {r.status_code}'})
+        lista = r.json().get('listaFoto') or []
+    except Exception as e:
+        return jsonify({'codice': codice, 'esito': 'errore', 'foto': [], 'error': str(e)})
+
+    # Nome: deve comparire il nome intero (PRJDIA cerca anche le singole parole)
+    n_nome = _prjdia_norm(nome)
+    if modo in ('nome', 'avanzata') and n_nome:
+        lista = [f for f in lista if f' {n_nome} ' in f' {_prjdia_norm(f.get("didascalia"))} '
+                 or f' {n_nome} ' in f' {_prjdia_norm(f.get("dsevento"))} ']
+    # Titolo: la foto deve essere del programma della riga
+    if modo == 'titolo':
+        n_tit = _prjdia_norm(titolo)
+        lista = [f for f in lista if _prjdia_norm(f.get('dsevento')) == n_tit]
+    # Limite di anno: tranne film, telefilm e soap, solo foto dell'anno scorso o più recenti
+    if tipo.lower() not in _PRJDIA_SENZA_LIMITE_ANNO:
+        minimo = date_.today().year - 1
+        lista = [f for f in lista if _prjdia_anno_foto(f) >= minimo]
+    # Stagione indicata nella riga: SOLO foto di quella stagione (Avanzata e Titolo)
+    if stag and modo in ('avanzata', 'titolo'):
+        re_stag = re.compile(rf'^{re.escape(stag)}(?:a|ª)?\b', re.I)
+        lista = [f for f in lista if re_stag.match(str(f.get('anno') or '').strip())]
+    # Dalla più recente
+    lista.sort(key=lambda f: -int(re.sub(r'\D', '', str(f.get('data') or ''))[:8] or 0))
+
+    foto = [{
+        'area': f.get('idarea'), 'evento': f.get('idevento'), 'nufoto': f.get('nufoto'),
+        'evento_nome': f.get('dsevento') or '', 'didascalia': f.get('didascalia') or '',
+        'anno': f.get('anno') or '', 'data': str(f.get('data') or '')[:10],
+    } for f in lista[:24] if f.get('idarea') and f.get('idevento') and f.get('nufoto') is not None]
+    if foto:
+        esito = 'ok'
+    else:
+        esito = 'film_segnalare' if (film and modo == 'avanzata') else 'nessuna'
+    return jsonify({'codice': codice, 'esito': esito, 'foto': foto, 'totale': len(lista)})
+
+
+@app.route('/api/prjdia-foto/<int:area>/<int:evento>/<int:nufoto>/<formato>')
+def api_prjdia_foto(area, evento, nufoto, formato):
+    """Miniatura (P), anteprima grande (H) o originale da scaricare (O) di una foto PRJDIA."""
+    global _prjdia_ok
+    if session.get('ruolo') != 'admin':
+        return jsonify({'error': 'solo admin'}), 403
+    if formato not in ('P', 'H', 'O'):
+        return jsonify({'error': 'formato non valido'}), 400
+    url = f'{_PRJDIA_BIN}/{area}/{evento}/{nufoto}/' + ('?download=true' if formato == 'O' else formato)
+    try:
+        if not _prjdia_ok:
+            prjdia_login()
+        r = _prjdia.get(url, timeout=60)
+        if r.status_code in (401, 403):
+            _prjdia_ok = False
+            prjdia_login()
+            r = _prjdia.get(url, timeout=60)
+        if r.status_code != 200:
+            return jsonify({'error': f'PRJDIA {r.status_code}'}), 502
+        j    = r.json()
+        dati = _b64.b64decode(j.get('data') or '')
+        mime = j.get('mimeType') or 'image/jpeg'
+    except Exception as e:
+        return jsonify({'error': str(e)}), 502
+    resp = Response(dati, mimetype=mime)
+    if formato == 'O':
+        codice = re.sub(r'[^A-Za-z0-9_\-]+', '', request.args.get('codice', ''))[:40]
+        est    = 'png' if 'png' in mime else 'jpg'
+        nomef  = f'{codice + "_" if codice else ""}PRJDIA_{evento}_{nufoto}.{est}'
+        resp.headers['Content-Disposition'] = f'attachment; filename="{nomef}"'
+    else:
+        resp.headers['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
 @app.route('/tif_thumb')
 def tif_thumb():
     cartella  = request.args.get('cartella', '').strip()

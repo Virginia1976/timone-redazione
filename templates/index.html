@@ -990,6 +990,55 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
   background: #ecfdf5; border-radius: 4px; padding: 1px 4px;
   word-break: break-all; line-height: 1.3;
 }
+/* Ricerca PRJDIA righe espanse (admin only) */
+.btn-prjdia-tutti {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 6px; border: 2px solid #3b82f6;
+  background: var(--card); font-size: 12px; font-weight: 600;
+  color: var(--text); cursor: pointer; white-space: nowrap;
+}
+.btn-prjdia-tutti:hover { background: #eff6ff; border-color: #2563eb; }
+.btn-prjdia-tutti:disabled { opacity: .5; cursor: wait; }
+.btn-prjdia-tutti .btn-foto-chevron { font-size: 9px; opacity: .6; }
+.prjdia-menu .rfm-item:hover { background: #eff6ff; }
+.prjdia-pannello {
+  position: fixed; inset: 0; z-index: 9000; display: none; pointer-events: none;
+}
+.prjdia-pannello.show { display: block; }
+.prjdia-box {
+  position: fixed; pointer-events: auto;
+  background: var(--card, #fff); border-radius: 10px;
+  width: min(1100px, 92vw); height: 80vh; min-width: 360px; min-height: 200px;
+  resize: both; display: flex; flex-direction: column;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); overflow: hidden; border: 1px solid #93c5fd;
+}
+.prjdia-testa {
+  display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+  border-bottom: 1px solid #e5e7eb; background: #eff6ff;
+  cursor: grab; user-select: none;
+}
+.prjdia-testa.trascina { cursor: grabbing; }
+.prjdia-testa h3 { margin: 0; font-size: 15px; }
+.prjdia-stato { font-size: 12px; color: #475569; flex: 1; }
+.prjdia-chiudi { border: none; background: none; font-size: 20px; cursor: pointer; line-height: 1; }
+.prjdia-corpo { overflow-y: auto; padding: 8px 16px 24px; }
+.prjdia-riga { border-bottom: 1px solid #e5e7eb; padding: 10px 0; }
+.prjdia-riga-titolo { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.prjdia-riga-titolo .prjdia-cod { font-family: monospace; color: #1d4ed8; margin-right: 6px; }
+.prjdia-riga-titolo .prjdia-info { font-weight: 400; color: #64748b; margin-left: 6px; font-size: 12px; }
+.prjdia-esito { font-size: 12px; font-weight: 600; color: #64748b; }
+.prjdia-esito.film { color: #b91c1c; }
+.prjdia-esito.attesa { font-weight: 400; font-style: italic; }
+.prjdia-foto { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.prjdia-thumb {
+  flex: 0 0 auto; width: 150px; cursor: pointer; border: 2px solid transparent;
+  border-radius: 6px; padding: 2px; background: #f8fafc;
+}
+.prjdia-thumb:hover { border-color: #3b82f6; }
+.prjdia-thumb.scaricata { border-color: #10b981; }
+.prjdia-thumb img { width: 100%; height: 150px; object-fit: contain; background: #e2e8f0; border-radius: 4px; display: block; }
+.prjdia-thumb .prjdia-didas { font-size: 10px; line-height: 1.25; color: #334155; margin-top: 3px; max-height: 2.6em; overflow: hidden; }
+.prjdia-thumb .prjdia-data { font-size: 10px; color: #94a3b8; }
 .canvas-confirm-overlay {
   position: fixed; inset: 0; z-index: 10000; display: none;
   align-items: center; justify-content: center; background: rgba(0,0,0,.45);
@@ -2257,6 +2306,22 @@ body.sola-lettura .btn-copy-col { display: none; }
   <button class="rfm-item" data-tipo="nome">Nome</button>
   <button class="rfm-item" data-tipo="titolo">Titolo</button>
   <button class="rfm-item" data-tipo="avanzata">Avanzata</button>
+</div>
+<!-- ── Ricerca PRJDIA righe espanse dropdown (admin only) ──────────────────── -->
+<div id="prjdiaTuttiMenu" class="ricerca-foto-menu canvas-menu prjdia-menu">
+  <button class="rfm-item" data-tipo="nome">Nome</button>
+  <button class="rfm-item" data-tipo="titolo">Titolo</button>
+  <button class="rfm-item" data-tipo="avanzata">Avanzata</button>
+</div>
+<div id="prjdiaPannello" class="prjdia-pannello">
+  <div class="prjdia-box">
+    <div class="prjdia-testa">
+      <h3>🔎 Foto PRJDIA</h3>
+      <span class="prjdia-stato" id="prjdiaStato"></span>
+      <button class="prjdia-chiudi" id="prjdiaChiudi" title="Chiudi (Esc)">✕</button>
+    </div>
+    <div class="prjdia-corpo" id="prjdiaCorpo"></div>
+  </div>
 </div>
 <div id="fotineMenu" class="ricerca-foto-menu fotine-menu">
   <button class="rfm-item" data-cat="personaggi">👤 Personaggi</button>
@@ -4888,8 +4953,11 @@ function renderTable() {
       if (dueParti) {
         canvasSlot.appendChild(_makeCanvasTuttiBtn('parte1', groupField, 'parte sopra'));
         canvasSlot.appendChild(_makeCanvasTuttiBtn('parte2', groupField, 'Faccette'));
+        canvasSlot.appendChild(_makePrjdiaTuttiBtn('parte1', groupField, 'parte sopra'));
+        canvasSlot.appendChild(_makePrjdiaTuttiBtn('parte2', groupField, 'Faccette'));
       } else {
         canvasSlot.appendChild(_makeCanvasTuttiBtn('tutto', groupField));
+        canvasSlot.appendChild(_makePrjdiaTuttiBtn('tutto', groupField));
       }
     }
     updateAdminBar();
@@ -6513,6 +6581,216 @@ async function salvaCanvasRigheEspanse(parte, groupField, tipo) {
   } finally {
     _canvasTuttiInCorso = false;
     document.querySelectorAll('.btn-canvas-tutti').forEach(b => { b.disabled = false; });
+  }
+}
+
+// ── Ricerca PRJDIA su tutte le righe espanse (admin only) ────────────────────
+// Lancia la ricerca scelta (Nome/Titolo/Avanzata) su ogni riga espansa non grigia
+// e non proposta dall'app, e mostra le foto trovate in un pannello: il clic su una
+// foto scarica l'originale (Chrome la apre in Photoshop). Nessuna canvas, nessun dato
+// del timone toccato.
+let _prjdiaTuttiInCorso = false;
+let _prjdiaTuttiParte   = null;
+let _prjdiaTuttiField   = null;
+const _PRJDIA_MODI = { nome: 'Nome', titolo: 'Titolo', avanzata: 'Avanzata' };
+
+function _makePrjdiaTuttiBtn(parte, groupField, etichetta) {
+  const btn = document.createElement('button');
+  btn.className = 'btn-prjdia-tutti';
+  btn.title = 'Cerca su PRJDIA le foto di tutte le righe espanse (salta grigie e proposte)';
+  btn.innerHTML = '🔎 PRJDIA righe espanse' + (etichetta ? ' · ' + etichetta : '') + ' <span class="btn-foto-chevron">▾</span>';
+  btn.disabled = _prjdiaTuttiInCorso;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (_ruolo !== 'admin' || _prjdiaTuttiInCorso) return;
+    _prjdiaTuttiParte = parte;
+    _prjdiaTuttiField = groupField;
+    const menu = document.getElementById('prjdiaTuttiMenu');
+    menu.classList.add('show');
+    _posizionaMenu(menu, btn);
+  });
+  return btn;
+}
+
+document.querySelectorAll('#prjdiaTuttiMenu .rfm-item').forEach(b => {
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('prjdiaTuttiMenu').classList.remove('show');
+    if (!_prjdiaTuttiParte) return;
+    cercaPrjdiaRigheEspanse(_prjdiaTuttiParte, _prjdiaTuttiField, b.dataset.tipo);
+  });
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#prjdiaTuttiMenu') && !e.target.closest('.btn-prjdia-tutti'))
+    document.getElementById('prjdiaTuttiMenu')?.classList.remove('show');
+});
+
+document.getElementById('prjdiaChiudi')?.addEventListener('click', () =>
+  document.getElementById('prjdiaPannello').classList.remove('show'));
+// Pannello spostabile: si trascina dalla barra azzurra in alto
+let _prjdiaPosizionato = false;
+function _prjdiaPosizionaIniziale() {
+  if (_prjdiaPosizionato) return;
+  const box = document.querySelector('#prjdiaPannello .prjdia-box');
+  if (!box) return;
+  const r = box.getBoundingClientRect();
+  box.style.left = Math.max(8, (window.innerWidth  - r.width)  / 2) + 'px';
+  box.style.top  = Math.max(8, (window.innerHeight - r.height) / 2) + 'px';
+  _prjdiaPosizionato = true;
+}
+(function () {
+  const testa = document.querySelector('#prjdiaPannello .prjdia-testa');
+  const box   = document.querySelector('#prjdiaPannello .prjdia-box');
+  if (!testa || !box) return;
+  testa.addEventListener('mousedown', e => {
+    if (e.button !== 0 || e.target.closest('.prjdia-chiudi')) return;
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top;
+    testa.classList.add('trascina');
+    const muovi = ev => {
+      const x = Math.min(Math.max(ev.clientX - dx, 40 - r.width), window.innerWidth - 40);
+      const y = Math.min(Math.max(ev.clientY - dy, 0), window.innerHeight - 40);
+      box.style.left = x + 'px';
+      box.style.top  = y + 'px';
+    };
+    const fine = () => {
+      testa.classList.remove('trascina');
+      document.removeEventListener('mousemove', muovi);
+      document.removeEventListener('mouseup', fine);
+    };
+    document.addEventListener('mousemove', muovi);
+    document.addEventListener('mouseup', fine);
+  });
+})();
+document.addEventListener('keydown', e => {
+  const p = document.getElementById('prjdiaPannello');
+  if (e.key === 'Escape' && p?.classList.contains('show')) p.classList.remove('show');
+});
+
+function _prjdiaEl(tag, cls, testo) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (testo != null) el.textContent = testo;
+  return el;
+}
+
+function _prjdiaScarica(f, codice, thumb, cartella) {
+  // Apre anche la canvas della riga (stessa chiamata di revealTif, ma con la
+  // cartella fissata all'avvio della ricerca, così vale anche se si cambia giorno)
+  if (cartella && codice) {
+    fetch('http://127.0.0.1:5020/apri?path=' + encodeURIComponent(cartella + '/' + codice + '.tif'))
+      .catch(() => showStatus('TimoneOpener non attivo — esegui install_server.command', 'error'));
+  }
+  const a = document.createElement('a');
+  a.href = `/api/prjdia-foto/${f.area}/${f.evento}/${f.nufoto}/O?codice=${encodeURIComponent(codice)}`;
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  thumb.classList.add('scaricata');
+  showStatus(`Apro la canvas e scarico la foto per ${codice}…`, 'info');
+}
+
+function _prjdiaMostraEsito(box, row, r, cartella) {
+  box.innerHTML = '';
+  if (!r || r.esito === 'errore') {
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito film', '⚠️ Errore PRJDIA' + (r?.error ? ': ' + r.error : '')));
+    return;
+  }
+  if (r.esito === 'vuota') {
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito', 'Manca titolo o personaggio: ricerca non fatta'));
+    return;
+  }
+  if (r.esito === 'film_segnalare') {
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito film', '🎬 Nessuna foto del film su PRJDIA: da segnalare'));
+    return;
+  }
+  if (r.esito !== 'ok' || !r.foto?.length) {
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito', 'Nessuna foto trovata'));
+    return;
+  }
+  const strip = _prjdiaEl('div', 'prjdia-foto');
+  r.foto.forEach(f => {
+    const t = _prjdiaEl('div', 'prjdia-thumb');
+    t.title = `${f.evento_nome}\n${f.didascalia}\n${f.anno}${f.data ? ' · ' + f.data : ''}\nClic: apre la canvas e la foto in Photoshop`;
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.src = `/api/prjdia-foto/${f.area}/${f.evento}/${f.nufoto}/P`;
+    t.appendChild(img);
+    t.appendChild(_prjdiaEl('div', 'prjdia-didas', f.didascalia));
+    t.appendChild(_prjdiaEl('div', 'prjdia-data', [f.anno, f.data].filter(Boolean).join(' · ')));
+    t.addEventListener('click', () => _prjdiaScarica(f, row.codice, t, cartella));
+    strip.appendChild(t);
+  });
+  box.appendChild(strip);
+}
+
+async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
+  if (_ruolo !== 'admin' || _prjdiaTuttiInCorso) return;
+  const righe = _righeCanvasTutti(parte, groupField).filter(r => r.colore !== 'copiato');
+  if (!righe.length) { showStatus('Nessuna riga espansa da cercare', 'warn'); return; }
+
+  const pannello = document.getElementById('prjdiaPannello');
+  const corpo    = document.getElementById('prjdiaCorpo');
+  const stato    = document.getElementById('prjdiaStato');
+  const pagina   = `${TIMONI_META[currentTimone]?.label || currentTimone} · ${storageKey() || ''}`;
+  const cartella = getCartella() || '';
+  corpo.innerHTML = '';
+  const boxes = righe.map(row => {
+    const div = _prjdiaEl('div', 'prjdia-riga');
+    const tit = _prjdiaEl('div', 'prjdia-riga-titolo');
+    tit.appendChild(_prjdiaEl('span', 'prjdia-cod', row.codice));
+    tit.appendChild(document.createTextNode(
+      [row.titolo, row.personaggio].filter(Boolean).join(' — ') || '(vuota)'));
+    const info = [row.tipo, row.stagione ? 'stag. ' + row.stagione : ''].filter(Boolean).join(' · ');
+    if (info) tit.appendChild(_prjdiaEl('span', 'prjdia-info', info));
+    const box = _prjdiaEl('div');
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito attesa', 'in attesa…'));
+    div.append(tit, box);
+    corpo.appendChild(div);
+    return box;
+  });
+  pannello.classList.add('show');
+  _prjdiaPosizionaIniziale();
+
+  _prjdiaTuttiInCorso = true;
+  document.querySelectorAll('.btn-prjdia-tutti').forEach(b => { b.disabled = true; });
+  let fatte = 0, conFoto = 0;
+  const aggiorna = () => {
+    stato.textContent = `${pagina} · ricerca ${_PRJDIA_MODI[modo] || modo} · ` +
+      (fatte < righe.length ? `${fatte}/${righe.length}…` : `${righe.length} righe, ${conFoto} con foto`);
+  };
+  aggiorna();
+  try {
+    let prossima = 0;
+    const lavora = async () => {
+      while (prossima < righe.length) {
+        const i = prossima++;
+        const row = righe[i];
+        let r = null;
+        try {
+          r = await fetch('/api/prjdia-proposte', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ modo, riga: {
+              codice: row.codice || '', tipo: row.tipo || '', titolo: row.titolo || '',
+              personaggio: row.personaggio || '', stagione: row.stagione || '',
+            } }),
+          }).then(res => res.json());
+        } catch { r = null; }
+        if (r?.esito === 'ok') conFoto++;
+        _prjdiaMostraEsito(boxes[i], row, r, cartella);
+        fatte++;
+        aggiorna();
+      }
+    };
+    await Promise.all([lavora(), lavora(), lavora()]);
+    showStatus(`PRJDIA: ${conFoto}/${righe.length} righe con foto`, conFoto ? 'ok' : 'info');
+  } finally {
+    _prjdiaTuttiInCorso = false;
+    document.querySelectorAll('.btn-prjdia-tutti').forEach(b => { b.disabled = false; });
   }
 }
 

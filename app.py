@@ -1683,6 +1683,8 @@ def api_prjdia_proposte():
     nome   = str(riga.get('personaggio', '')).strip()
     stag   = str(riga.get('stagione', '')).strip()
     film   = tipo.lower() == 'film'
+    # Faccette + Titolo: solo foto del conduttore (il primo) o, se non c'è, del primo del cast
+    faccette = bool(body.get('faccette')) and modo == 'titolo'
 
     base = {"text": "", "film": True, "tv": True, "personaggi": True, "sport": False,
             "filter": "1", "scheda": True, "foto": True, "tvmenu": False, "onlyfoto": False,
@@ -1718,6 +1720,15 @@ def api_prjdia_proposte():
                        for sc in (dati.get('listaSchedeTv') or []) if sc.get('idevento')}
         film_schede = {sc.get('idevento') for sc in (dati.get('listaSchedeCinema') or [])
                        if sc.get('idevento')}
+        persona_schede = {}
+        for k in ('listaSchedeTv', 'listaSchedeCinema'):
+            for sc in (dati.get(k) or []):
+                if not sc.get('idevento'):
+                    continue
+                nomi = [n.strip() for n in str(sc.get('conduttore') or '').split(';') if n.strip()] \
+                    or [n.strip() for n in str(sc.get('cast') or '').split(';') if n.strip()]
+                if nomi:
+                    persona_schede[sc.get('idevento')] = nomi[0]
     except Exception as e:
         return jsonify({'codice': codice, 'esito': 'errore', 'foto': [], 'error': str(e)})
 
@@ -1761,6 +1772,16 @@ def api_prjdia_proposte():
                 and f.get('idevento') not in tipi_schede
                 and bool(re_stag.match(str(f.get('anno') or '').strip())))
     lista = [f for f in lista if _tieni(f)]
+    persone = []
+    if faccette:
+        # Persona della scheda (stagione) giusta: conduttore, altrimenti primo del cast
+        for f in lista:
+            pers = persona_schede.get(f.get('idevento'))
+            if pers and pers not in persone:
+                persone.append(pers)
+        lista = [f for f in lista if persona_schede.get(f.get('idevento')) and
+                 f' {_prjdia_norm(persona_schede[f.get("idevento")])} '
+                 in f' {_prjdia_norm(f.get("didascalia"))} ']
     # Dall'anno più recente; a parità di anno/stagione, prima le ultime messe in archivio
     lista.sort(key=lambda f: (-_prjdia_anno_foto(f, anni_schede), -_prjdia_data_num(f)))
 
@@ -1773,7 +1794,8 @@ def api_prjdia_proposte():
         esito = 'ok'
     else:
         esito = 'film_segnalare' if (film and modo == 'avanzata') else 'nessuna'
-    return jsonify({'codice': codice, 'esito': esito, 'foto': foto, 'totale': len(lista)})
+    return jsonify({'codice': codice, 'esito': esito, 'foto': foto, 'totale': len(lista),
+                    'persona': ', '.join(persone)})
 
 
 @app.route('/api/prjdia-foto/<int:area>/<int:evento>/<int:nufoto>/<formato>')

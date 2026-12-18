@@ -6720,7 +6720,7 @@ function _prjdiaMostraEsito(box, row, r, cartella) {
     return;
   }
   if (r.esito !== 'ok' || !r.foto?.length) {
-    box.appendChild(_prjdiaEl('div', 'prjdia-esito', 'Nessuna foto trovata'));
+    box.appendChild(_prjdiaEl('div', 'prjdia-esito', 'Nessuna foto trovata' + (r?.persona ? ' di ' + r.persona : '')));
     return;
   }
   const strip = _prjdiaEl('div', 'prjdia-foto');
@@ -6786,7 +6786,7 @@ async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
           r = await fetch('/api/prjdia-proposte', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ modo, riga: {
+            body: JSON.stringify({ modo, faccette: parte === 'parte2', riga: {
               codice: row.codice || '', tipo: row.tipo || '', titolo: row.titolo || '',
               personaggio: row.personaggio || '', stagione: row.stagione || '',
             } }),

@@ -6807,7 +6807,7 @@ async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
 }
 
 // ── Google Immagini su tutte le righe espanse (admin only) ───────────────────
-// Per ogni riga espansa lavorata (non grigia, non proposta dall'app, non film) apre,
+// Per ogni riga espansa lavorata (non grigia, non proposta dall'app, non film, con personaggio) apre,
 // nell'ordine del timone, la stessa ricerca Google del pulsante sulla riga
 // (_googleImgUrl: anno + filtro "ultimo anno") e la canvas in Photoshop.
 let _googleTuttiInCorso = false;
@@ -6815,7 +6815,7 @@ let _googleTuttiInCorso = false;
 function _makeGoogleTuttiBtn(parte, groupField, etichetta) {
   const btn = document.createElement('button');
   btn.className = 'btn-google-tutti';
-  btn.title = 'Apre Google Immagini e la canvas di tutte le righe espanse lavorate (salta grigie, proposte e film)';
+  btn.title = 'Apre Google Immagini e la canvas di tutte le righe espanse lavorate (salta grigie, proposte, film e righe senza personaggio)';
   btn.textContent = '🌐 Google righe espanse' + (etichetta ? ' · ' + etichetta : '');
   btn.disabled = _googleTuttiInCorso;
   btn.addEventListener('click', (e) => {
@@ -6828,7 +6828,7 @@ function _makeGoogleTuttiBtn(parte, groupField, etichetta) {
 async function apriGoogleRigheEspanse(parte, groupField) {
   if (_ruolo !== 'admin' || _googleTuttiInCorso) return;
   const righe = _righeCanvasTutti(parte, groupField)
-    .filter(r => r.colore !== 'copiato' && (r.tipo || '') !== 'Film' && _googleImgUrl(r));
+    .filter(r => r.colore !== 'copiato' && (r.tipo || '') !== 'Film' && (r.personaggio || '').trim() && _googleImgUrl(r));
   if (!righe.length) { showStatus('Nessuna riga espansa da cercare su Google', 'warn'); return; }
   const cartella = getCartella() || '';
 

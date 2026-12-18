@@ -1650,11 +1650,18 @@ def _prjdia_post(body: dict):
     return r
 
 
-def _prjdia_anno_foto(f: dict) -> int:
-    """Anno della foto (campo 'anno'); 0 se al posto dell'anno c'è stagione/edizione.
+def _prjdia_anno_foto(f: dict, anni_schede: dict = None) -> int:
+    """Anno della foto (campo 'anno'). Se lì c'è la stagione/edizione, l'anno si prende
+    dalla scheda del programma (annoedizione, stesso idevento); 0 se non c'è.
     Il campo 'data' NON si usa: spesso è la data di archiviazione in PRJDIA."""
     m = re.match(r'^(\d{4})', str(f.get('anno') or '').strip())
-    return int(m.group(1)) if m else 0
+    if m:
+        return int(m.group(1))
+    if anni_schede:
+        m = re.match(r'^(\d{4})', str(anni_schede.get(f.get('idevento')) or '').strip())
+        if m:
+            return int(m.group(1))
+    return 0
 
 
 def _prjdia_data_num(f: dict) -> int:
@@ -1701,7 +1708,12 @@ def api_prjdia_proposte():
         if r.status_code != 200:
             return jsonify({'codice': codice, 'esito': 'errore', 'foto': [],
                             'error': f'PRJDIA {r.status_code}'})
-        lista = r.json().get('listaFoto') or []
+        dati  = r.json()
+        lista = dati.get('listaFoto') or []
+        # Anno delle schede programma/film (annoedizione), per le foto con la stagione
+        anni_schede = {sc.get('idevento'): sc.get('annoedizione')
+                       for k in ('listaSchedeTv', 'listaSchedeCinema')
+                       for sc in (dati.get(k) or []) if sc.get('idevento')}
     except Exception as e:
         return jsonify({'codice': codice, 'esito': 'errore', 'foto': [], 'error': str(e)})
 
@@ -1721,14 +1733,14 @@ def api_prjdia_proposte():
         # sotto c'è il filtro sulla stagione della riga
         stag_filtra = bool(stag) and modo in ('avanzata', 'titolo')
         lista = [f for f in lista
-                 if _prjdia_anno_foto(f) >= minimo
-                 or (_prjdia_anno_foto(f) == 0 and stag_filtra)]
+                 if _prjdia_anno_foto(f, anni_schede) >= minimo
+                 or (_prjdia_anno_foto(f, anni_schede) == 0 and stag_filtra)]
     # Stagione indicata nella riga: SOLO foto di quella stagione (Avanzata e Titolo)
     if stag and modo in ('avanzata', 'titolo'):
         re_stag = re.compile(rf'^{re.escape(stag)}(?:a|ª)?\b', re.I)
         lista = [f for f in lista if re_stag.match(str(f.get('anno') or '').strip())]
     # Dall'anno più recente; a parità di anno/stagione, prima le ultime messe in archivio
-    lista.sort(key=lambda f: (-_prjdia_anno_foto(f), -_prjdia_data_num(f)))
+    lista.sort(key=lambda f: (-_prjdia_anno_foto(f, anni_schede), -_prjdia_data_num(f)))
 
     foto = [{
         'area': f.get('idarea'), 'evento': f.get('idevento'), 'nufoto': f.get('nufoto'),

@@ -1714,6 +1714,10 @@ def api_prjdia_proposte():
         anni_schede = {sc.get('idevento'): sc.get('annoedizione')
                        for k in ('listaSchedeTv', 'listaSchedeCinema')
                        for sc in (dati.get(k) or []) if sc.get('idevento')}
+        tipi_schede = {sc.get('idevento'): sc.get('tipo')
+                       for sc in (dati.get('listaSchedeTv') or []) if sc.get('idevento')}
+        film_schede = {sc.get('idevento') for sc in (dati.get('listaSchedeCinema') or [])
+                       if sc.get('idevento')}
     except Exception as e:
         return jsonify({'codice': codice, 'esito': 'errore', 'foto': [], 'error': str(e)})
 
@@ -1726,19 +1730,37 @@ def api_prjdia_proposte():
     if modo == 'titolo':
         n_tit = _prjdia_norm(titolo)
         lista = [f for f in lista if _prjdia_norm(f.get('dsevento')) == n_tit]
-    # Limite di anno: tranne film, telefilm e soap, solo foto dell'anno scorso o più recenti
-    if tipo.lower() not in _PRJDIA_SENZA_LIMITE_ANNO:
-        minimo = date_.today().year - 1
-        # Foto senza anno (stagione/edizione al posto dell'anno): passano solo se
-        # sotto c'è il filtro sulla stagione della riga
-        stag_filtra = bool(stag) and modo in ('avanzata', 'titolo')
-        lista = [f for f in lista
-                 if _prjdia_anno_foto(f, anni_schede) >= minimo
-                 or (_prjdia_anno_foto(f, anni_schede) == 0 and stag_filtra)]
-    # Stagione indicata nella riga: SOLO foto di quella stagione (Avanzata e Titolo)
-    if stag and modo in ('avanzata', 'titolo'):
-        re_stag = re.compile(rf'^{re.escape(stag)}(?:a|ª)?\b', re.I)
-        lista = [f for f in lista if re_stag.match(str(f.get('anno') or '').strip())]
+    # Serie o film? Decide il tipo della riga (Film/Telefilm/Soap) oppure, in Avanzata e
+    # Titolo, il tipo della scheda PRJDIA della foto (Serie Tv, Fiction, Miniserie,
+    # Telefilm, Soap Opera; schede cinema = film). Serie/film: niente limite di anno e,
+    # se la riga ha la stagione, SOLO foto di quella stagione. Tutto il resto
+    # (Attualità, Show…): la stagione della riga si ignora e vale il limite di anno.
+    riga_serie = tipo.lower() in _PRJDIA_SENZA_LIMITE_ANNO
+    per_scheda = modo in ('avanzata', 'titolo')
+    minimo = date_.today().year - 1
+    re_stag = re.compile(rf'^{re.escape(stag)}(?:a|ª)?\b', re.I) if stag else None
+
+    def _serie(f):
+        if riga_serie:
+            return True
+        if not per_scheda:
+            return False
+        if f.get('idevento') in film_schede:
+            return True
+        t = (tipi_schede.get(f.get('idevento')) or '').lower()
+        return any(k in t for k in ('serie', 'fiction', 'telefilm', 'soap'))
+
+    def _tieni(f):
+        anno_f = _prjdia_anno_foto(f, anni_schede)
+        if _serie(f):
+            return not (re_stag and per_scheda) or bool(re_stag.match(str(f.get('anno') or '').strip()))
+        if anno_f >= minimo:
+            return True
+        # Foto senza anno e senza scheda: passa solo se coincide con la stagione della riga
+        return (anno_f == 0 and per_scheda and re_stag is not None
+                and f.get('idevento') not in tipi_schede
+                and bool(re_stag.match(str(f.get('anno') or '').strip())))
+    lista = [f for f in lista if _tieni(f)]
     # Dall'anno più recente; a parità di anno/stagione, prima le ultime messe in archivio
     lista.sort(key=lambda f: (-_prjdia_anno_foto(f, anni_schede), -_prjdia_data_num(f)))
 

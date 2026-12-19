@@ -6794,6 +6794,11 @@ async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
           }).then(res => res.json());
         } catch { r = null; }
         if (r?.esito === 'ok') conFoto++;
+        // Faccette + Titolo: mostra chi è stato cercato (conduttore o primo del cast)
+        if (r?.persona) {
+          const titEl = boxes[i].parentElement?.querySelector('.prjdia-riga-titolo');
+          if (titEl) titEl.appendChild(_prjdiaEl('span', 'prjdia-info', '· 👤 cercato: ' + r.persona));
+        }
         _prjdiaMostraEsito(boxes[i], row, r, cartella);
         fatte++;
         aggiorna();

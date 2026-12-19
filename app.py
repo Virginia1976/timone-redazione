@@ -1741,6 +1741,10 @@ def api_prjdia_proposte():
     if modo == 'titolo':
         n_tit = _prjdia_norm(titolo)
         lista = [f for f in lista if _prjdia_norm(f.get('dsevento')) == n_tit]
+        # Riga Film: solo foto delle schede film (es. Fermata d'autobus 1956,
+        # non la rubrica Rai omonima del 1998)
+        if film:
+            lista = [f for f in lista if f.get('idevento') in film_schede]
     # Serie o film? Decide il tipo della riga (Film/Telefilm/Soap) oppure, in Avanzata e
     # Titolo, il tipo della scheda PRJDIA della foto (Serie Tv, Fiction, Miniserie,
     # Telefilm, Soap Opera; schede cinema = film). Serie/film: niente limite di anno e,

@@ -6443,7 +6443,7 @@ async function salvaSuCanvas(row, tipo) {
 
 // ── Canvas righe espanse (admin only) ────────────────────────────────────────
 // Codice separato: NON usa né modifica salvaSuCanvas, #canvasMenu, chiediConfermaCanvas, Arch.
-// Salva senza anteprima, una riga alla volta, solo righe espanse e non grigie.
+// Salva senza anteprima, una riga alla volta, solo righe espanse, non grigie e non in grigietto.
 // Esito visibile solo sulle righe salvate (nome foto), mai nei dati del timone.
 let _canvasTuttiParte  = null;   // 'parte1' | 'parte2' | 'tutto'
 let _canvasTuttiField  = 'canale';
@@ -6458,7 +6458,7 @@ function _canvasTuttiVistaKey() {
 function _makeCanvasTuttiBtn(parte, groupField, etichetta) {
   const btn = document.createElement('button');
   btn.className = 'btn-canvas-tutti';
-  btn.title = 'Salva su canvas, senza anteprima, tutte le righe espanse (salta le grigie)';
+  btn.title = 'Salva su canvas, senza anteprima, tutte le righe espanse (salta le grigie e quelle in grigietto)';
   btn.innerHTML = '🖼 Canvas righe espanse' + (etichetta ? ' · ' + etichetta : '') + ' <span class="btn-foto-chevron">▾</span>';
   btn.disabled = _canvasTuttiInCorso;
   btn.addEventListener('click', (e) => {
@@ -6501,7 +6501,8 @@ function _righeCanvasTutti(parte, groupField) {
     r.codice &&
     !r.nascosta &&
     r[groupField] && expandedChannels.has(r[groupField]) &&
-    r.colore !== 'grigio'
+    r.colore !== 'grigio' &&
+    r.colore !== 'copiato'   // grigietto: copiate dalla settimana prec. o proposte dal palinsesto
   );
 }
 

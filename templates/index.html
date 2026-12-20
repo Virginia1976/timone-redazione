@@ -6789,7 +6789,7 @@ async function cercaPrjdiaRigheEspanse(parte, groupField, modo) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ modo, faccette: parte === 'parte2', riga: {
               codice: row.codice || '', tipo: row.tipo || '', titolo: row.titolo || '',
-              personaggio: row.personaggio || '', stagione: row.stagione || '',
+              personaggio: row.personaggio || '', stagione: row.stagione || '', anno: row.anno || '',
             } }),
           }).then(res => res.json());
         } catch { r = null; }

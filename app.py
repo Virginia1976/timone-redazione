@@ -1682,6 +1682,7 @@ def api_prjdia_proposte():
     titolo = str(riga.get('titolo', '')).strip()
     nome   = str(riga.get('personaggio', '')).strip()
     stag   = str(riga.get('stagione', '')).strip()
+    anno_r = str(riga.get('anno', '')).strip()
     film   = tipo.lower() == 'film'
     # Faccette + Titolo: solo foto del conduttore (il primo) o, se non c'è, del primo del cast
     faccette = bool(body.get('faccette')) and modo == 'titolo'
@@ -1720,6 +1721,8 @@ def api_prjdia_proposte():
                        for sc in (dati.get('listaSchedeTv') or []) if sc.get('idevento')}
         film_schede = {sc.get('idevento') for sc in (dati.get('listaSchedeCinema') or [])
                        if sc.get('idevento')}
+        anni_film = {sc.get('idevento'): sc.get('anno') or sc.get('annoedizione')
+                     for sc in (dati.get('listaSchedeCinema') or []) if sc.get('idevento')}
         persona_schede = {}
         for k in ('listaSchedeTv', 'listaSchedeCinema'):
             for sc in (dati.get(k) or []):
@@ -1745,6 +1748,17 @@ def api_prjdia_proposte():
         # non la rubrica Rai omonima del 1998)
         if film:
             lista = [f for f in lista if f.get('idevento') in film_schede]
+            # Film omonimi: se la riga ha l'anno, solo il film di quell'anno
+            # (se nessuno coincide, si accetta un anno di differenza)
+            m_r = re.match(r'^(\d{4})', anno_r)
+            if m_r:
+                a_r = int(m_r.group(1))
+                def _anno_film(f):
+                    m = re.match(r'^(\d{4})', str(anni_film.get(f.get('idevento')) or '').strip())
+                    return int(m.group(1)) if m else None
+                esatti = [f for f in lista if _anno_film(f) == a_r]
+                lista = esatti or [f for f in lista
+                                   if _anno_film(f) is not None and abs(_anno_film(f) - a_r) <= 1]
     # Serie o film? Decide il tipo della riga (Film/Telefilm/Soap) oppure, in Avanzata e
     # Titolo, il tipo della scheda PRJDIA della foto (Serie Tv, Fiction, Miniserie,
     # Telefilm, Soap Opera; schede cinema = film). Serie/film: niente limite di anno e,

@@ -1233,6 +1233,25 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .pal-btn:hover { color: #2563eb; background: #eff6ff; }
 .pal-btn.pal-scelto { color: #334155; }
 .pal-btn.pal-segnale { color: #2563eb; background: #dbeafe; box-shadow: inset 0 0 0 1.5px #3b82f6; }
+/* Episodi back to back: righe figlio appese alla riga del primo episodio */
+.ep-wrap { display: flex; align-items: center; gap: 2px; }
+.ep-wrap .ep-val { min-width: 14px; outline: none; }
+.ep-wrap .ep-val:empty::before { content: attr(data-placeholder); color: #cbd5e1; }
+.btn-ep-piu { border: none; background: none; color: #94a3b8; cursor: pointer; font-size: 14px; font-weight: 700;
+  line-height: 1; padding: 1px 3px; border-radius: 4px; }
+.btn-ep-piu:hover { color: #2563eb; background: #eff6ff; }
+tr.row-figlio td { border-top: 1px dashed #cbd5e1; padding-top: 4px; padding-bottom: 4px; }
+tr.row-figlio .figlio-ora { display: flex; align-items: center; gap: 3px; font-size: 12px; color: #64748b; white-space: nowrap; }
+tr.row-figlio .figlio-segue { font-size: 12px; font-style: italic; color: #64748b; padding-left: 8px; }
+tr.row-figlio .btn-ep-togli { border: none; background: none; color: #94a3b8; cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 4px; }
+tr.row-figlio .btn-ep-togli:hover { color: #dc2626; background: #fee2e2; }
+tr.row-b2b-sugg td { padding: 3px 8px; border-top: 1px dashed #bfdbfe; background: #f8fbff; }
+.b2b-sugg { font-size: 12px; color: #1e40af; display: flex; align-items: center; gap: 8px; }
+.b2b-sugg button { border: 1px solid #93c5fd; background: #fff; color: #1d4ed8; border-radius: 6px; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.b2b-sugg button.b2b-no { border-color: #cbd5e1; color: #64748b; }
+#timone-section.settimana-chiusa .btn-ep-piu, body.sola-lettura .btn-ep-piu,
+#timone-section.settimana-chiusa .btn-ep-togli, body.sola-lettura .btn-ep-togli,
+#timone-section.settimana-chiusa tr.row-b2b-sugg, body.sola-lettura tr.row-b2b-sugg { display: none; }
 .pal-pallino {
   position: absolute; top: -6px; right: -7px; min-width: 15px; height: 15px; padding: 0 3px;
   box-sizing: border-box; border-radius: 8px; background: #2563eb; color: #fff; border: 1.5px solid #fff;
@@ -5467,6 +5486,25 @@ function buildRow(row, i, tbody, colsOverride) {
       }
       td.appendChild(wrap);
 
+    } else if (col.key === 'episodio') {
+      td.dataset.key = col.key;
+      const wrap = document.createElement('div'); wrap.className = 'ep-wrap';
+      const val = document.createElement('span');
+      val.className = 'ep-val'; val.contentEditable = 'true'; val.spellcheck = false;
+      val.setAttribute('data-placeholder', col.placeholder || '');
+      val.textContent = row.episodio || '';
+      val.addEventListener('input', () => { row.episodio = val.textContent.trim(); markDirty(); });
+      val.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); val.blur(); } });
+      wrap.appendChild(val);
+      if (row.pal && row.tipo !== 'Film' && palinsestoDisponibile(row)) {
+        const piu = document.createElement('button');
+        piu.type = 'button'; piu.className = 'btn-ep-piu'; piu.textContent = '+';
+        piu.title = 'Aggiungi un episodio che segue (back to back)';
+        piu.addEventListener('click', e => { e.stopPropagation(); apriMenuPalinsesto(row, piu, 'nuovo'); });
+        wrap.appendChild(piu);
+      }
+      td.appendChild(wrap);
+
     } else {
       td.contentEditable = 'true';
       td.setAttribute('data-placeholder', col.placeholder || '');
@@ -5643,8 +5681,148 @@ function buildRow(row, i, tbody, colsOverride) {
   tdA.appendChild(divA);
   tr.appendChild(tdA);
   tbody.appendChild(tr);
+  _disegnaEpisodiFiglio(row, tbody, cols, tr);
 
   if (row.codice) updateSingleThumb(tr.querySelector('img.codice-thumb'), row.codice, getCartellaForRow(row));
+}
+
+// ── Episodi back to back ─────────────────────────────────────────────────────
+// Una sola riga del timone (orario del primo episodio). Gli episodi che seguono stanno in
+// row.episodi = [{ episodio, trama, pal }] e si vedono sotto come righe figlio:
+// niente orario/canale/personaggio propri, solo episodio e trama, agganciati al palinsesto.
+function _episodiOrdinati(row) {
+  return (row.episodi || []).slice().sort((a, b) => (a.pal?.minuti ?? 1e9) - (b.pal?.minuti ?? 1e9));
+}
+
+// Programma che segue l'ultimo episodio agganciato, se è la stessa serie e non è già stato scartato
+function _palProssimoEpisodio(row) {
+  if (!row.pal || !palinsestoDisponibile(row)) return null;
+  const pal = _palDelGiorno(row);
+  if (!pal || pal.errore || !pal.programmi?.length) return null;
+  if (row.pal.data !== pal.data || row.pal.codemit !== pal.codemit) return null;
+  const ultimo = Math.max(row.pal.minuti, ...(row.episodi || []).map(e => e.pal?.minuti ?? -1));
+  const prossimo = pal.programmi.find(p => p.minuti > ultimo);
+  // solo serie: il programma dopo deve avere il numero di episodio (no film, no programmi a "parti")
+  if (!prossimo || !prossimo.puntata || !_palStessoTitolo(prossimo.titolo, row.pal.titolo)) return null;
+  if ((row.b2b_no || []).includes(prossimo.minuti)) return null;
+  return { pal, p: prossimo };
+}
+
+function _disegnaEpisodiFiglio(row, tbody, cols, trPadre) {
+  if (!_PAL_TIMONI.includes(currentTimone)) return;
+  const colore = row.colore ? ` row-${row.colore}` : '';
+  _episodiOrdinati(row).forEach(ep => {
+    const tr = document.createElement('tr');
+    tr.className = 'row-figlio' + colore;
+    tr.dataset.padre = row.id;
+    cols.forEach(col => {
+      const td = document.createElement('td');
+      if (col.input === 'orario') {
+        const w = document.createElement('div'); w.className = 'figlio-ora';
+        w.insertAdjacentHTML('beforeend', `<span>↳ ${esc(ep.pal?.orario || '')}</span>`);
+        if (palinsestoDisponibile(row)) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          _applicaSegnaleFiglio(b, row, ep);
+          b.addEventListener('click', e => { e.stopPropagation(); apriMenuPalinsesto(row, b, (row.episodi || []).indexOf(ep)); });
+          w.appendChild(b);
+        }
+        td.appendChild(w);
+      } else if (col.key === 'titolo') {
+        td.innerHTML = '<span class="figlio-segue">segue</span>';
+      } else if (col.key === 'episodio') {
+        const val = document.createElement('span');
+        val.className = 'ep-val'; val.contentEditable = 'true'; val.spellcheck = false;
+        val.setAttribute('data-placeholder', '—');
+        val.textContent = ep.episodio || '';
+        val.addEventListener('input', () => { ep.episodio = val.textContent.trim(); markDirty(); });
+        val.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); val.blur(); } });
+        const w = document.createElement('div'); w.className = 'ep-wrap'; w.appendChild(val);
+        td.appendChild(w);
+      } else if (col.key === 'trama') {
+        const cell = document.createElement('div');
+        cell.className = 'trama-cell' + (ep.trama ? '' : ' is-empty');
+        cell.textContent = ep.trama || col.placeholder || '';
+        cell.dataset.placeholder = col.placeholder || '';
+        cell.addEventListener('click', () => openTramaModal(ep, 'trama', 'Trama · episodio che segue', cell));
+        td.appendChild(cell);
+      }
+      tr.appendChild(td);
+    });
+    const tdA = document.createElement('td');
+    tdA.className = 'td-azioni';
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'btn-ep-togli'; x.textContent = '✕';
+    x.title = 'Togli questo episodio';
+    x.addEventListener('click', () => {
+      row.episodi = (row.episodi || []).filter(e => e !== ep);
+      if (!row.episodi.length) delete row.episodi;
+      // solo tolto: il suggerimento torna (per non vederlo più c'è "No")
+      renderTable(); markDirty();
+    });
+    tdA.appendChild(x);
+    tr.appendChild(tdA);
+    tbody.appendChild(tr);
+  });
+
+  // Suggerimento: il programma dopo è un altro episodio della stessa serie
+  const sug = _palProssimoEpisodio(row);
+  if (!sug || currentWeek?.chiusa || document.body.classList.contains('sola-lettura')) return;
+  const { pal, p } = sug;
+  const tr = document.createElement('tr');
+  tr.className = 'row-b2b-sugg';
+  tr.dataset.padre = row.id;
+  const iT = Math.max(0, cols.findIndex(c => c.key === 'titolo'));
+  for (let k = 0; k < iT; k++) tr.appendChild(document.createElement('td'));
+  const td = document.createElement('td');
+  td.colSpan = cols.length - iT + 1;
+  const box = document.createElement('div'); box.className = 'b2b-sugg';
+  const cosa = [p.titolo, p.puntata ? `Ep. ${p.puntata}` : '', p.sottotit ? `«${p.sottotit}»` : ''].filter(Boolean).join(' ');
+  box.insertAdjacentHTML('beforeend', `<span>↳ Alle ${esc(p.orario)} segue ${esc(cosa)}. Aggiungere?</span>`);
+  const si = document.createElement('button'); si.type = 'button'; si.textContent = 'Sì';
+  si.addEventListener('click', () => _palScegliFiglio(row, pal, p, 'nuovo'));
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'b2b-no'; no.textContent = 'No';
+  no.title = 'Non proporlo più per questa riga';
+  no.addEventListener('click', () => {
+    row.b2b_no = [...new Set([...(row.b2b_no || []), p.minuti])];
+    renderTable(); markDirty();
+  });
+  box.appendChild(si); box.appendChild(no);
+  td.appendChild(box);
+  tr.appendChild(td);
+  tbody.appendChild(tr);
+}
+
+// Aggancia un episodio che segue (figlio = indice in row.episodi, oppure 'nuovo')
+function _palScegliFiglio(row, pal, p, figlio) {
+  const nuovo = figlio === 'nuovo';
+  const ep = nuovo ? {} : row.episodi?.[figlio];
+  if (!ep) return;
+  if (p.minuti === row.pal?.minuti || (row.episodi || []).some(e => e !== ep && e.pal?.minuti === p.minuti)) {
+    showStatus('Questo programma è già agganciato a questa riga', 'warn');
+    return;
+  }
+  Object.entries(ep.pal?.scritti || {}).forEach(([k, v]) => { if (ep[k] === v) ep[k] = ''; });
+  const scritti = _palEpisodioTrama(ep, p);
+  ep.pal = _palAggancio(pal, p);
+  _palRicordaScritti(ep, scritti);
+  if (nuovo) row.episodi = [...(row.episodi || []), ep];
+  if (row.b2b_no) { row.b2b_no = row.b2b_no.filter(m => m !== p.minuti); if (!row.b2b_no.length) delete row.b2b_no; }
+  chiudiMenuPalinsesto();
+  renderTable();
+  markDirty();
+  showStatus(`Episodio aggiunto: ${p.orario} ${p.titolo}${p.puntata ? ' · ep. ' + p.puntata : ''}`, 'success');
+}
+
+function _applicaSegnaleFiglio(b, row, ep) {
+  const pal = _palDelGiorno(row);
+  const v = ep.pal && pal && !pal.errore && pal.programmi?.length ? _variazioneAggancio(ep.pal, pal) : null;
+  b.dataset.figlioDi = row.id;
+  b.className = 'pal-btn' + (ep.pal ? ' pal-scelto' : '') + (v ? ' pal-segnale' : '');
+  b.innerHTML = PAL_SVG + (v ? '<span class="pal-pallino">!</span>' : '');
+  b.title = v ? v.msg + '. Clic per scegliere'
+          : ep.pal ? `Episodio scelto: ${ep.pal.orario} ${ep.pal.titolo}. Clic per cambiarlo`
+          : 'Scegli l’episodio dal palinsesto';
 }
 
 function addRow() {
@@ -7271,6 +7449,7 @@ const _PAL_NON_CANALI = /^(sabato|domenica|luned[iì]|marted[iì]|mercoled[iì]|
 const _PAL_OGNI_MS = 10 * 60 * 1000;
 const PAL_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="2.6" cy="3.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="2.6" cy="8" r="1.25" fill="currentColor" stroke="none"/><circle cx="2.6" cy="12.5" r="1.25" fill="currentColor" stroke="none"/><path d="M6 3.5h8.2M6 8h8.2M6 12.5h5.6"/></svg>`;
 let _palRow = null, _palItems = [], _palIdx = -1;
+let _palFiglio = null;   // null = riga; numero = episodio che segue (indice in row.episodi); 'nuovo' = da aggiungere
 let _palSett  = null;   // { timone, week_id, giorni: {g: {data, righe, canali}}, letto_il, ts, inCorso }
 let _palTimer = null;
 
@@ -7424,8 +7603,22 @@ function _statoRiga(row, pal) {
       ? { tipo: 'agganciare', suggerito: sug?.minuti ?? null, msg: 'Palinsesto arrivato: scegli il programma per agganciare la riga' + forse }
       : { tipo: 'lavorare',   suggerito: sug?.minuti ?? null, msg: 'Palinsesto arrivato: puoi lavorare la riga' + forse };
   }
+  const v = _variazioneAggancio(sc, pal);
+  if (v) return { tipo: 'variazione', ...v };
+  // Episodi back to back: una variazione su un episodio che segue si segnala sulla riga
+  for (const ep of _episodiOrdinati(row)) {
+    const ve = ep.pal ? _variazioneAggancio(ep.pal, pal) : null;
+    if (ve) return { tipo: 'variazione', suggerito: null,
+                     msg: `Variazione · Episodio che segue (${ep.pal.orario}): ${ve.msg.replace(/^Variazione · /, '')}` };
+  }
+  return null;
+}
+
+// Un programma agganciato (riga o episodio che segue) è cambiato nel palinsesto?
+// null | { suggerito, msg }
+function _variazioneAggancio(sc, pal) {
   if (sc.data !== pal.data || sc.codemit !== pal.codemit)
-    return { tipo: 'variazione', suggerito: null, msg: 'Canale o giorno cambiati: riscegli il programma' };
+    return { suggerito: null, msg: 'Canale o giorno cambiati: riscegli il programma' };
   const qui = pal.programmi.find(p => p.minuti === sc.minuti);
   if (qui && _palStessoTitolo(qui.titolo, sc.titolo)) {
     const diff = [];
@@ -7436,14 +7629,14 @@ function _statoRiga(row, pal) {
     };
     conf('conduce', 'Conduttori'); conf('sottotit', 'Sottotitolo'); conf('puntata', 'Episodio');
     if (qui.titolo !== sc.titolo) diff.push(`Titolo: ${sc.titolo} → ${qui.titolo}`);
-    return diff.length ? { tipo: 'variazione', suggerito: qui.minuti, msg: 'Variazione · ' + diff.join(' · ') } : null;
+    return diff.length ? { suggerito: qui.minuti, msg: 'Variazione · ' + diff.join(' · ') } : null;
   }
   const spostato = _palCercaTitolo(pal, sc.titolo, sc.minuti, 180);
   if (spostato)
-    return { tipo: 'variazione', suggerito: spostato.minuti, msg: `Variazione · Orario cambiato: ${sc.orario} → ${spostato.orario}` };
+    return { suggerito: spostato.minuti, msg: `Variazione · Orario cambiato: ${sc.orario} → ${spostato.orario}` };
   if (qui)
-    return { tipo: 'variazione', suggerito: qui.minuti, msg: `Variazione · Alle ${sc.orario} ora c'è: ${qui.titolo}` };
-  return { tipo: 'variazione', suggerito: null, msg: `Variazione · ${sc.titolo} non è più nel palinsesto` };
+    return { suggerito: qui.minuti, msg: `Variazione · Alle ${sc.orario} ora c'è: ${qui.titolo}` };
+  return { suggerito: null, msg: `Variazione · ${sc.titolo} non è più nel palinsesto` };
 }
 
 function statoPalinsesto(row) {
@@ -7476,11 +7669,22 @@ function _applicaSegnale(b, row, tr) {
 function aggiornaSegnaliPalinsesto() {
   if (_palProponi()) { markDirty(); renderTable(); return; }   // renderTable richiama questa funzione
   const tot = { lavorare: 0, agganciare: 0, variazione: 0 };
+  let suggCambiati = false;
   document.querySelectorAll('#timone-section .pal-btn[data-row-id]').forEach(b => {
     const row = currentRows.find(r => r.id === b.dataset.rowId);
     if (!row) return;
     const st = _applicaSegnale(b, row, b.closest('tr'));
     if (st) tot[st.tipo]++;
+    // suggerimento "episodio che segue" comparso o sparito con il palinsesto appena letto
+    const c = b.closest('tbody');
+    const visto = !!c?.querySelector(`tr.row-b2b-sugg[data-padre="${row.id}"]`);
+    if (visto !== !!(_palProssimoEpisodio(row) && !currentWeek?.chiusa && !document.body.classList.contains('sola-lettura'))) suggCambiati = true;
+  });
+  if (suggCambiati) { renderTable(); return; }   // renderTable richiama questa funzione
+  document.querySelectorAll('#timone-section .pal-btn[data-figlio-di]').forEach(b => {
+    const row = currentRows.find(r => r.id === b.dataset.figlioDi);
+    const ep  = row && _episodiOrdinati(row)[[...document.querySelectorAll(`#timone-section .pal-btn[data-figlio-di="${row.id}"]`)].indexOf(b)];
+    if (ep) _applicaSegnaleFiglio(b, row, ep);
   });
   // Barre dei canali: il segnale si vede anche a riquadro chiuso
   document.querySelectorAll('#timone-section .channel-card').forEach(card => {
@@ -7789,21 +7993,22 @@ async function _palCanaleCambiato(row) {
 function chiudiMenuPalinsesto() {
   _palMenu.style.display = 'none';
   _palMenu.innerHTML = '';
-  _palRow = null; _palItems = []; _palIdx = -1;
+  _palRow = null; _palItems = []; _palIdx = -1; _palFiglio = null;
 }
 
-async function apriMenuPalinsesto(row, btn) {
-  if (_palRow === row && _palMenu.style.display === 'block') { chiudiMenuPalinsesto(); return; }
+async function apriMenuPalinsesto(row, btn, figlio = null) {
+  if (_palRow === row && _palFiglio === figlio && _palMenu.style.display === 'block') { chiudiMenuPalinsesto(); return; }
   hideAc();
   const canale = canalePalinsesto(row);
   const data   = palinsestoData(row);
   const giorno = _palGiornoRiga(row);
   const navGen = _navGen;
   _palRow = row;
+  _palFiglio = figlio;
   const giornoLbl = new Date(data + 'T12:00:00')
     .toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
   _palMenu.innerHTML =
-    `<div class="pal-head"><div class="pal-titolo"><b>${esc(canale || row.canale || '')}</b> · ${esc(giornoLbl)}</div>` +
+    `<div class="pal-head"><div class="pal-titolo"><b>${esc(canale || row.canale || '')}</b> · ${esc(giornoLbl)}${figlio !== null ? ' · episodio che segue' : ''}</div>` +
     `<input class="pal-filtro" type="text" placeholder="Cerca nel palinsesto…" autocomplete="off"></div>` +
     `<div class="pal-avviso" style="display:none"></div>` +
     `<div class="pal-lista"><div class="pal-msg">Carico il palinsesto…</div></div>`;
@@ -7821,7 +8026,7 @@ async function apriMenuPalinsesto(row, btn) {
     pal = await res.json();
     if (!res.ok) pal = { errore: 'rete' };
   } catch { pal = { errore: 'rete' }; }
-  if (navGen !== _navGen || _palRow !== row) return;
+  if (navGen !== _navGen || _palRow !== row || _palFiglio !== figlio) return;
   if (_palSettAttiva() && _palSett.giorni[giorno]) {
     _palSett.giorni[giorno].canali[canale] = pal;
     aggiornaSegnaliPalinsesto();
@@ -7830,9 +8035,20 @@ async function apriMenuPalinsesto(row, btn) {
   if (pal.errore === 'rete') { lista.innerHTML = '<div class="pal-msg">Il palinsesto in questo momento non risponde. Riprova tra poco.</div>'; return; }
   // Canale senza palinsesto (non ancora arrivato o non presente): nessuna spiegazione, la riga resta da compilare
   if (pal.errore || !pal.programmi?.length) { lista.innerHTML = '<div class="pal-msg">Nessun programma.</div>'; return; }
-  const st = _statoRiga(row, pal);
+  let st;
+  if (figlio === null) st = _statoRiga(row, pal);
+  else if (figlio === 'nuovo') {   // si parte dal programma dopo l'ultimo episodio agganciato
+    const sug = _palProssimoEpisodio(row);
+    const ultimo = Math.max(row.pal?.minuti ?? -1, ...(row.episodi || []).map(e => e.pal?.minuti ?? -1));
+    const dopo = sug?.p || pal.programmi.find(p => p.minuti > ultimo);
+    st = dopo ? { suggerito: dopo.minuti } : null;
+  } else {
+    const ep = row.episodi?.[figlio];
+    const v = ep?.pal ? _variazioneAggancio(ep.pal, pal) : null;
+    st = v ? { tipo: 'variazione', ...v } : null;
+  }
   const avviso = _palMenu.querySelector('.pal-avviso');
-  if (st) { avviso.textContent = st.msg; avviso.style.display = ''; }
+  if (st?.msg) { avviso.textContent = st.msg; avviso.style.display = ''; }
   else if (pal.fonte === 'copia') { avviso.textContent = 'TV Menu non risponde: questo è l’ultimo palinsesto letto.'; avviso.style.display = ''; }
   const filtro = _palMenu.querySelector('.pal-filtro');
   filtro.addEventListener('input', () => _disegnaListaPalinsesto(pal, row, filtro.value, st));
@@ -7872,7 +8088,8 @@ function _disegnaListaPalinsesto(pal, row, testo, st) {
   _palItems = pal.programmi.filter(p => !q || norm(`${p.titolo} ${p.sottotit} ${p.tipo}`).includes(q));
   lista.innerHTML = '';
   if (!_palItems.length) { lista.innerHTML = '<div class="pal-msg">Nessun programma trovato.</div>'; _palIdx = -1; return; }
-  const attuale   = row.pal && row.pal.data === pal.data && row.pal.codemit === pal.codemit ? row.pal.minuti : null;
+  const sel       = _palFiglio === null ? row.pal : typeof _palFiglio === 'number' ? row.episodi?.[_palFiglio]?.pal : null;
+  const attuale   = sel && sel.data === pal.data && sel.codemit === pal.codemit ? sel.minuti : null;
   const suggerito = st?.suggerito ?? null;
   const target    = suggerito ?? attuale ?? _palMinuti(row.orario);
   let vicino = 0, notteMostrata = false;
@@ -8024,6 +8241,7 @@ function _palProponi() {
 function scegliProgramma(pal, p) {
   const row = _palRow;
   if (!row || !p) return;
+  if (_palFiglio !== null) { _palScegliFiglio(row, pal, p, _palFiglio); return; }
   row.orario = p.orario;
   // episodio e trama messi dal programma di prima (non toccati dal redattore) lasciano il posto ai nuovi
   Object.entries(row.pal?.scritti || {}).forEach(([k, v]) => { if (row[k] === v) row[k] = ''; });

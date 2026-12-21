@@ -548,6 +548,10 @@ body.admin-on .btn-versioni { display: flex; }
 #timone-section {
   display: none; max-width: 1400px; margin: 0 auto; padding: 24px;
 }
+/* NuovoTV, DipiùTV, TvMia: colonna Ep. in più (50px) → pagina più larga, le altre colonne non si stringono */
+#timone-section.con-episodio { max-width: 1450px; }
+#timone-section.con-episodio .timone-table { min-width: 1150px; }
+#timone-section.con-episodio .channel-card .timone-table { min-width: 0; }
 
 /* ── Cover inline panel (Nuovo / Dipiu / Diva e Donna) ───────────────────────── */
 #coverInlinePanel {
@@ -4885,7 +4889,16 @@ function setDirty(val) {
 }
 
 // ── Render tabella ────────────────────────────────────────────────────────────
+// Colonna Episodio (dal palinsesto) dopo Stag., solo nei timoni collegati a TV Menu
+const COL_EPISODIO = { key:'episodio', label:'Ep.', w:'50px', input:'text', placeholder:'—' };
 function getCols() {
+  const cols = _getColsBase();
+  if (!_PAL_TIMONI.includes(currentTimone)) return cols;
+  const i = cols.findIndex(c => c.key === 'stagione');
+  return i < 0 ? cols : [...cols.slice(0, i + 1), COL_EPISODIO, ...cols.slice(i + 1)];
+}
+
+function _getColsBase() {
   if (currentTimone === 'nuovotv' && currentDay === 'compleanni') return COLS_COMPLEANNI;
   if (currentTimone === 'dipiutv' && currentDay === 'biscotti')   return COLS_BISCOTTI;
   if (currentTimone === 'tvmia'   && currentDay === 'scontorni')  return COLS_SCONTORNI_FACCETTE;
@@ -4897,6 +4910,7 @@ function getCols() {
 }
 
 function renderTable() {
+  document.getElementById('timone-section')?.classList.toggle('con-episodio', _PAL_TIMONI.includes(currentTimone));
   const meta  = TIMONI_META[currentTimone];
   const cols  = getCols();
 
@@ -5907,7 +5921,11 @@ function esportaTimone() {
 // ── Colore riga ───────────────────────────────────────────────────────────────
 function setRowColor(tr, row, color) {
   if (color !== 'copiato' && row.pal_proposta) {
-    if (!row.pal) { const { campi, titolo_suo, ...agg } = row.pal_proposta; row.pal = agg; }
+    if (!row.pal) {
+      const { campi, titolo_suo, ...agg } = row.pal_proposta;
+      row.pal = agg;
+      _palRicordaScritti(row, campi);
+    }
     delete row.pal_proposta;
   }
   row.colore = color;
@@ -7904,8 +7922,34 @@ function _palCompila(row, p, soloVuoti = false) {
   if (!soloVuoti) { row.titolo = p.titolo; row.tipo = isFilm ? 'Film' : 'Programma TV'; }
   if (isFilm) metti('anno', /^\d{4}$/.test(p.stagione) ? p.stagione : '');
   else { const st = (String(p.stagione || '').match(/(\d+)/) || [])[1] || ''; metti('stagione', /^(19|20)\d\d$/.test(st) ? '' : st); }
+  _palEpisodioTrama(row, p, scritti);
   return scritti;
 }
+
+// Episodio e trama dal palinsesto: solo nelle celle vuote (la trama del redattore non si tocca mai).
+// Trama: "Ep. 20 «I peccati del padre». Un meccanico viene assassinato…"
+function _palTesto(p) {
+  const ep  = p.puntata ? `Ep. ${p.puntata}` : '';
+  const tit = (p.sottotit || '').trim() ? `«${p.sottotit.trim()}»` : '';
+  const testa = [ep, tit].filter(Boolean).join(' ');
+  const trama = (p.trama || '').trim();
+  return testa ? (trama ? `${testa}. ${trama}` : `${testa}.`) : trama;
+}
+function _palEpisodioTrama(row, p, scritti = {}) {
+  const metti = (k, v) => { if (v && !String(row[k] || '').trim()) { row[k] = v; scritti[k] = v; } };
+  metti('episodio', p.puntata ? String(p.puntata) : '');
+  metti('trama', _palTesto(p));
+  return scritti;
+}
+
+// La riga agganciata ricorda episodio e trama scritti dal palinsesto, per poterli sostituire
+// se si sceglie un altro programma (solo se nel frattempo nessuno li ha modificati).
+function _palRicordaScritti(row, campi) {
+  const s = {};
+  ['episodio', 'trama'].forEach(k => { if (campi?.[k]) s[k] = campi[k]; });
+  if (row.pal && Object.keys(s).length) row.pal.scritti = s;
+}
+
 
 function _palAggancio(pal, p) {
   return {
@@ -7936,6 +7980,7 @@ function _palProponi() {
       const progL = minL == null ? null : palL.programmi.find(p => p.minuti === minL);
       if (progL && _palStessoTitolo(progL.titolo, row.titolo)) {
         row.pal = _palAggancio(palL, progL);
+        _palRicordaScritti(row, _palEpisodioTrama(row, progL));
         delete row.pal_proposta;
         cambiate = true;
       }
@@ -7980,8 +8025,11 @@ function scegliProgramma(pal, p) {
   const row = _palRow;
   if (!row || !p) return;
   row.orario = p.orario;
-  _palCompila(row, p);
+  // episodio e trama messi dal programma di prima (non toccati dal redattore) lasciano il posto ai nuovi
+  Object.entries(row.pal?.scritti || {}).forEach(([k, v]) => { if (row[k] === v) row[k] = ''; });
+  const scritti = _palCompila(row, p);
   row.pal = _palAggancio(pal, p);
+  _palRicordaScritti(row, scritti);
   delete row.pal_proposta;
   chiudiMenuPalinsesto();
   renderTable();
@@ -8440,7 +8488,7 @@ let _pendingNewMtime = null;
 
 const CAMPO_LABEL = {
   orario:'Orario', tipo:'Tipo', titolo:'Titolo', personaggio:'Personaggio',
-  rubrica:'Rubrica', anno:'Anno', stagione:'Stagione', trama:'Trama',
+  rubrica:'Rubrica', anno:'Anno', stagione:'Stagione', episodio:'Episodio', trama:'Trama',
   note:'Note', colore:'Colore',
 };
 

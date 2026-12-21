@@ -508,7 +508,7 @@ def patch_rows(key):
     return jsonify({'ok': True, 'mtime': path.stat().st_mtime, 'applied': applied})
 
 
-_UPDATE_FIELDS = {'orario', 'titolo', 'tipo', 'personaggio', 'anno', 'stagione', 'note', 'trama', 'vedi_trama'}
+_UPDATE_FIELDS = {'orario', 'titolo', 'tipo', 'personaggio', 'anno', 'stagione', 'episodio', 'note', 'trama', 'vedi_trama'}
 
 @app.route('/api/update/<key>', methods=['POST'])
 def update_rows(key):
@@ -924,7 +924,7 @@ def copy_row():
     except Exception:
         return jsonify({'error': 'errore lettura file destinazione'}), 500
 
-    _COPY_FIELDS = ('titolo', 'personaggio', 'orario', 'canale', 'tipo', 'anno', 'stagione', 'trama', 'note')
+    _COPY_FIELDS = ('titolo', 'personaggio', 'orario', 'canale', 'tipo', 'anno', 'stagione', 'episodio', 'trama', 'note')
     _WORKED_FIELDS = ('titolo', 'personaggio', 'trama')
     _TIPO_PLACEHOLDER = 'Programma TV'  # default che applyTemplate imposta a ogni riga nuova
 
@@ -1286,6 +1286,25 @@ def _veventi_giorno(codemit: str, giorno: date_, memo: dict | None = None) -> li
         return _et50_post('veventi/findAll', body) or []
 
 
+def _trame_giorno(codemit: str, giorno: date_, memo: dict | None = None) -> dict:
+    """Trame degli eventi di un giorno (TV Menu progtra), per progr. Se non arrivano: {}."""
+    if memo is not None:
+        k = ('trame', codemit, giorno)
+        if k not in memo:
+            memo[k] = _trame_giorno(codemit, giorno)
+        return memo[k]
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    iso = (datetime(giorno.year, giorno.month, giorno.day, tzinfo=ZoneInfo('Europe/Rome'))
+           .astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z'))
+    try:
+        righe = _et50_post('progtra/findAll', {'$where': {'codemit': codemit, 'datapgm': iso}}) or []
+    except Exception as e:
+        print(f'[PALINSESTO] Trame non disponibili ({codemit} {giorno}): {e}')
+        return {}
+    return {r.get('progr'): (r.get('trama') or '').strip() for r in righe if r.get('trama')}
+
+
 def _hhmm(minuti: int) -> str:
     minuti %= 1440
     return f'{minuti // 60}.{minuti % 60:02d}'
@@ -1297,6 +1316,8 @@ def leggi_palinsesto(can: dict, giorno: date_, memo: dict | None = None) -> dict
     oggi = [e for e in _veventi_giorno(can['codemit'], giorno, memo) if int(e.get('orapgm') or 0) >= inizio]
     notte = [e for e in _veventi_giorno(can['codemit'], giorno + timedelta(days=1), memo)
              if int(e.get('orapgm') or 0) < inizio]
+    trame = {False: _trame_giorno(can['codemit'], giorno, memo),
+             True:  _trame_giorno(can['codemit'], giorno + timedelta(days=1), memo) if notte else {}}
     programmi = []
     for e, dopo in [(e, False) for e in oggi] + [(e, True) for e in notte]:
         m = int(e.get('orapgm') or 0)
@@ -1309,6 +1330,7 @@ def leggi_palinsesto(can: dict, giorno: date_, memo: dict | None = None) -> dict
             'codtipo':   e.get('codtipo') or '',
             'stagione':  (e.get('annoedizione') or '').strip(),
             'puntata':   e.get('puntata'),
+            'trama':     trame[dopo].get(e.get('progr'), ''),
             'conduce':   (e.get('conduce') or '').strip(),
             'regia':     (e.get('regia') or '').strip(),
             'prima':     e.get('fprima'),

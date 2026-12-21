@@ -1234,7 +1234,8 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .pal-btn.pal-scelto { color: #334155; }
 .pal-btn.pal-segnale { color: #2563eb; background: #dbeafe; box-shadow: inset 0 0 0 1.5px #3b82f6; }
 /* Episodi back to back: righe figlio appese alla riga del primo episodio */
-.ep-wrap { display: flex; align-items: center; gap: 2px; }
+.ep-wrap { display: flex; align-items: center; gap: 1px; white-space: nowrap; }
+.timone-table td[data-key="episodio"] { padding-left: 4px; padding-right: 2px; }
 .ep-wrap .ep-val { min-width: 14px; outline: none; }
 .ep-wrap .ep-val:empty::before { content: attr(data-placeholder); color: #cbd5e1; }
 .btn-ep-piu { border: none; background: none; color: #94a3b8; cursor: pointer; font-size: 14px; font-weight: 700;
@@ -5731,6 +5732,7 @@ function _disegnaEpisodiFiglio(row, tbody, cols, trPadre) {
       } else if (col.key === 'titolo') {
         td.innerHTML = '<span class="figlio-segue">segue</span>';
       } else if (col.key === 'episodio') {
+        td.dataset.key = 'episodio';
         const val = document.createElement('span');
         val.className = 'ep-val'; val.contentEditable = 'true'; val.spellcheck = false;
         val.setAttribute('data-placeholder', '—');

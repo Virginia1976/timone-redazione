@@ -1192,6 +1192,24 @@ tr.row-copiato  .color-dot { background: #e2e8f0; border-color: #cbd5e1; }
 .status-bar.warn    { background: #d97706; }
 .status-bar.error   { background: #dc2626; }
 
+/* ── Caricamento in corso ──────────────────────────────────────────────────── */
+.caricamento {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  display: none; align-items: center; gap: 12px;
+  background: var(--text); color: #fff; font-size: 15px; font-weight: 600;
+  padding: 14px 24px; border-radius: 28px; box-shadow: 0 6px 24px rgba(0,0,0,.28);
+  pointer-events: none; white-space: nowrap; z-index: 9998;
+}
+.caricamento::before {
+  content: ''; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+  animation: caricamento-gira .8s linear infinite;
+}
+@keyframes caricamento-gira { to { transform: rotate(360deg); } }
+body.sta-caricando .caricamento { display: flex; }
+#timone-section, #timone-home, #welcome { transition: opacity .15s; }
+body.sta-caricando #timone-section, body.sta-caricando #timone-home, body.sta-caricando #welcome { opacity: .4; }
+
 /* ── Indicatore non salvato ────────────────────────────────────────────────── */
 .unsaved-dot {
   width: 8px; height: 8px; border-radius: 50%; background: #f59e0b;
@@ -2259,6 +2277,7 @@ body.sola-lettura .btn-copy-col { display: none; }
 
 <!-- ── Status toast ─────────────────────────────────────────────────────────── -->
 <div class="status-bar" id="statusBar"></div>
+<div class="caricamento" id="caricamento" role="status"></div>
 
 <!-- ── Scontorni: menu parole personaggio ────────────────────────────────────── -->
 <div id="scontParoleMenu" class="scont-cat-menu"></div>
@@ -3790,6 +3809,48 @@ let _coverDest       = null;   // come _rowsDest, per il pannello Cover
 let _coverSaveTimer  = null;
 let _coverOpen       = true;
 
+// ── Caricamento in corso ──────────────────────────────────────────────────────
+// dest = 'timone_giorno|settimana' (settimana solo se aperta dall'archivio) o 'home:timone|'.
+// Un clic sulla stessa destinazione non fa ripartire l'attesa. Dopo 20 secondi il clic
+// torna valido, così se il server si è bloccato si può riprovare senza ricaricare la pagina.
+let _caricamento = null;   // { dest, da, ctrl, timer }
+
+function _giaInCaricamento(dest) {
+  return _caricamento?.dest === dest && Date.now() - _caricamento.da < 20000;
+}
+
+function _etichettaCaricamento(timone, giorno) {
+  const nome = TIMONI_META[timone]?.label || '';
+  return giorno ? `${nome} · ${GIORNI_LABEL[giorno] || giorno}` : nome;
+}
+
+function _iniziaCaricamento(dest, etichetta) {
+  if (_caricamento) { clearTimeout(_caricamento.timer); _caricamento.ctrl.abort(); }
+  _fermaMiniature();
+  const c = { dest, da: Date.now(), ctrl: new AbortController(), timer: null };
+  _caricamento = c;
+  const el = document.getElementById('caricamento');
+  el.textContent = `Caricamento ${etichetta}…`;
+  c.timer = setTimeout(() => { el.textContent = `Caricamento ${etichetta}… ci vuole più del solito`; }, 8000);
+  document.body.classList.add('sta-caricando');
+  return c;
+}
+
+function _fineCaricamento(c) {
+  if (_caricamento !== c) return;   // ne è già partito un altro
+  clearTimeout(c.timer);
+  _caricamento = null;
+  document.body.classList.remove('sta-caricando');
+}
+
+// Miniature del timone che si lascia, non ancora arrivate: cambiare src annulla la richiesta,
+// altrimenti restano in coda davanti al caricamento nuovo.
+function _fermaMiniature() {
+  document.querySelectorAll('img.codice-thumb').forEach(img => {
+    if (!img.complete) img.src = THUMB_PH;
+  });
+}
+
 // ── Chiave storage ────────────────────────────────────────────────────────────
 function storageKey() {
   if (!currentTimone) return null;
@@ -4011,6 +4072,14 @@ function openArchiveDaySelector(timone, weekId, dal, al, btn, chiusa) {
 }
 
 async function openArchiveTimone(timone, weekId, dal, al, giorno, chiusa = true) {
+  const destCar = `${TIMONI_META[timone].tipo === 'tv' && giorno ? `${timone}_${giorno}` : timone}|${weekId}`;
+  if (_giaInCaricamento(destCar)) return;
+  const car = _iniziaCaricamento(destCar, _etichettaCaricamento(timone, giorno));
+  try { await _openArchiveTimone(timone, weekId, dal, al, giorno, chiusa, car.ctrl.signal); }
+  finally { _fineCaricamento(car); }
+}
+
+async function _openArchiveTimone(timone, weekId, dal, al, giorno, chiusa, signal) {
   document.querySelectorAll('.archive-day-selector').forEach(el => el.remove());
   stopMtimePolling();
   stopRemotePolling();
@@ -4037,7 +4106,7 @@ async function openArchiveTimone(timone, weekId, dal, al, giorno, chiusa = true)
   const dest = { key, week: weekParam() };
   let data;
   try {
-    const res = await fetch(`/api/archive/load/${weekId}/${key}`, { cache: 'no-store' });
+    const res = await fetch(`/api/archive/load/${weekId}/${key}`, { cache: 'no-store', signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
     if (!Array.isArray(data?.rows)) throw new Error('rows mancante');
@@ -4077,7 +4146,7 @@ function tornaAlTimone() {
   document.getElementById('archiveBanner').style.display = 'none';
   document.querySelectorAll('.archive-day-selector').forEach(el => el.remove());
   const parent = TIMONI_META[currentTimone]?.parent || currentTimone;
-  openTimoneHome(parent);
+  openTimoneHome(parent, true);
 }
 
 async function riapreDaArchivio(timone, weekId, dal, al) {
@@ -4136,17 +4205,28 @@ async function mettiInLavorazione(timone, weekId, dal, al) {
     });
     showStatus('Settimana in lavorazione aggiornata ✓', 'success');
     _localWeekOverride = false;
-    await openTimoneHome(t);
+    await openTimoneHome(t, true);
   } catch { showStatus('Errore', 'error'); }
 }
 
-async function openTimoneHome(timone) {
+// forza = true quando non è un clic ripetuto ma serve davvero ricaricare (es. settimana cambiata)
+async function openTimoneHome(timone, forza = false) {
   closeAllDropdowns();
   const meta = TIMONI_META[timone];
   if (!meta) return;
   if (!isTimoneAttivo(timone)) { showStatus('Non disponibile in questa versione', 'warn'); return; }
+  const destCar = `home:${timone}|`;
+  if (!forza && _giaInCaricamento(destCar)) return;
 
   if (isDirty) { autoSave(); }
+
+  const myGen = ++_loadGen;   // annulla un caricamento ancora in corso
+  const car = _iniziaCaricamento(destCar, _etichettaCaricamento(timone));
+  try { await _openTimoneHome(timone, meta, myGen, car.ctrl.signal); }
+  finally { _fineCaricamento(car); }
+}
+
+async function _openTimoneHome(timone, meta, myGen, signal) {
 
   // openTimoneHome non passa da caricaTimone: deve fare da sé la pulizia dello
   // stato del timone precedente, altrimenti polling e autosave possono scattare
@@ -4177,7 +4257,9 @@ async function openTimoneHome(timone) {
   document.getElementById('badgeDL').style.display     = 'none';
 
   // Settimana — aggiorna la globale; rispetta la scelta locale SOLO se l'utente l'ha scelta esplicitamente
-  await fetchWeek(timone);  // aggiorna _globalWeek
+  if (timone !== prevTimone) _localWeekOverride = false;
+  await fetchWeek(timone, signal);  // aggiorna _globalWeek
+  if (myGen !== _loadGen) return;   // nel frattempo si è andati altrove
   const keepLocal = timone === prevTimone && _localWeekOverride && currentWeek?.week_id && currentWeek.week_id !== _globalWeek?.week_id;
   if (!keepLocal) {
     currentWeek = _globalWeek;
@@ -4215,6 +4297,7 @@ async function openTimoneHome(timone) {
       document.getElementById('thCoverBtn').onclick = () => selectTimone(coverTimone);
       renderCoverBtn(savedCounts);
       fetch('/api/list' + weekParam()).then(r => r.json()).then(data => {
+        if (myGen !== _loadGen) return;
         savedCounts = data;
         renderDaysGrid(timone);
         renderCoverBtn(data);
@@ -4222,6 +4305,7 @@ async function openTimoneHome(timone) {
       }).catch(() => {});
     } else {
       fetch('/api/list' + weekParam()).then(r => r.json()).then(data => {
+        if (myGen !== _loadGen) return;
         savedCounts = data;
         renderDaysGrid(timone);
         aggiornaNavBadgeGialli(data);
@@ -4241,7 +4325,7 @@ async function openTimoneHome(timone) {
       document.getElementById('thWorkBtn').innerHTML = `Vai al timone →${badge}${badgeR}`;
     };
     renderRivistaGialli(savedCounts);
-    fetch('/api/list' + weekParam()).then(r => r.json()).then(data => { savedCounts = data; renderRivistaGialli(data); aggiornaNavBadgeGialli(data); }).catch(() => {});
+    fetch('/api/list' + weekParam()).then(r => r.json()).then(data => { if (myGen !== _loadGen) return; savedCounts = data; renderRivistaGialli(data); aggiornaNavBadgeGialli(data); }).catch(() => {});
   }
 
   // Badge header
@@ -4265,10 +4349,10 @@ async function openTimoneHome(timone) {
 }
 
 // ── Settimana (API-based) ─────────────────────────────────────────────────────
-async function fetchWeek(timone) {
+async function fetchWeek(timone, signal) {
   try {
     const parent = TIMONI_META[timone]?.parent || timone;
-    const res = await fetch(`/api/week/${parent}`, { cache: 'no-store' });
+    const res = await fetch(`/api/week/${parent}`, { cache: 'no-store', signal });
     const data = await res.json();
     _globalWeek = data;
     return data;
@@ -4427,7 +4511,7 @@ async function chiudiSettimana() {
     }
     showStatus('Settimana chiusa 🔒 — Prossima settimana aperta', 'success');
     currentWeek = null;  // forza openTimoneHome ad usare la nuova settimana globale
-    await openTimoneHome(currentTimone);
+    await openTimoneHome(currentTimone, true);
   } catch { showStatus('Errore', 'error'); }
 }
 
@@ -4481,6 +4565,7 @@ function selectTimoneDay(timone, day) {
     openArchiveTimone(timone, _archiveWeek.week_id, _archiveWeek.dal, _archiveWeek.al, day, currentWeek?.chiusa);
     return;
   }
+  if (_giaInCaricamento(`${timone}_${day}|`)) return;
 
   _navGen++;
   currentTimone = timone;
@@ -4498,6 +4583,7 @@ function selectTimone(timone) {
   closeAllDropdowns();
   const meta = TIMONI_META[timone];
   if (!meta) return;
+  if (_giaInCaricamento(`${timone}|`)) return;
 
   if (isDirty) { autoSave(); }
 
@@ -4520,6 +4606,7 @@ function changeDay(day) {
     openArchiveTimone(currentTimone, _archiveWeek.week_id, _archiveWeek.dal, _archiveWeek.al, day, currentWeek?.chiusa);
     return;
   }
+  if (_giaInCaricamento(`${currentTimone}_${day}|`)) return;
   _navGen++;
   currentDay = day;
   expandedChannels.clear();
@@ -4772,14 +4859,19 @@ async function caricaTimone() {
   const myGen = ++_loadGen;
   const key  = storageKey();
   if (!key) return;
+  const car = _iniziaCaricamento(`${key}|`, _etichettaCaricamento(currentTimone, currentDay));
+  try { await _caricaTimone(myGen, key, car.ctrl.signal); }
+  finally { _fineCaricamento(car); }
+}
 
+async function _caricaTimone(myGen, key, signal) {
   clearTimeout(_saveTimer);  // annulla autosave pendente del timone precedente
   stopMtimePolling();
   stopRemotePolling();
   hideDiffPanel();
 
   // Aggiorna la settimana globale, ma rispetta la scelta locale SOLO se esplicita
-  await fetchWeek(currentTimone);  // aggiorna _globalWeek
+  await fetchWeek(currentTimone, signal);  // aggiorna _globalWeek
   if (myGen !== _loadGen) return;  // navigazione più recente già avviata
   if (!_localWeekOverride || !currentWeek?.week_id || currentWeek.week_id === _globalWeek?.week_id) {
     currentWeek = _globalWeek;
@@ -4789,7 +4881,7 @@ async function caricaTimone() {
   const dest = { key, week: weekParam() };
   let data;
   try {
-    const res = await fetch(`/api/load/${key}${dest.week}`);
+    const res = await fetch(`/api/load/${key}${dest.week}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {
@@ -4809,7 +4901,7 @@ async function caricaTimone() {
   _rowsDest   = dest;
   _lastSavedRows = JSON.parse(JSON.stringify(currentRows.filter(r => !r._separator)));
 
-  _ackedMtime = await fetchMtime(key);
+  _ackedMtime = await fetchMtime(key, signal);
   if (myGen !== _loadGen) return;
 
   renderTable();
@@ -7310,7 +7402,9 @@ function getCartella() {
 }
 
 // ── Polling mtime (auto-grigio) ───────────────────────────────────────────────
-let _mtimeTimer    = null;
+let _mtimeTimer    = null;   // attesa del prossimo controllo (null mentre un controllo è in corso)
+let _mtimeCtrl     = null;   // annulla il giro di controlli del timone che si lascia
+let _mtimeGiro     = null;
 let _initialMtimes = {};
 let _newCodici     = new Set();
 let _diagGiri      = 0;
@@ -7331,55 +7425,75 @@ function startMtimePolling() {
   const cartella = getCartella();
   if (!currentRows.length) return;
   if (!cartella && !isTuttiScontorni()) return;
+  const ctrl = _mtimeCtrl = new AbortController();
+  // Il controllo successivo parte 2 secondi dopo la FINE del precedente: con il server
+  // lento non si accumulano. A pagina nascosta ogni 20 secondi, così l'auto-grigio resta attivo.
+  const prossimo = () => {
+    if (ctrl.signal.aborted) return;
+    _mtimeTimer = setTimeout(_mtimeGiro, document.hidden ? 20000 : 2000);
+  };
+  _mtimeGiro = () => { _mtimeTimer = null; checkMtimes(cartella, ctrl.signal).then(prossimo, prossimo); };
   // due fetch in sequenza: il primo scalda la cache SMB, il secondo legge valori stabili
-  fetchInitialMtimes(cartella)
-    .then(() => fetchInitialMtimes(cartella))
+  fetchInitialMtimes(cartella, ctrl.signal)
+    .then(() => fetchInitialMtimes(cartella, ctrl.signal))
     .then(() => {
+      if (ctrl.signal.aborted) return;   // si è già cambiato timone
       const valori = Object.values(_initialMtimes);
       diagGrigio(`riferimento preso: ${valori.length} file, ${valori.filter(v => v === null).length} non trovati`);
-      _mtimeTimer = setInterval(() => checkMtimes(cartella), 2000);
+      prossimo();
     });
 }
 
 function stopMtimePolling() {
-  if (_mtimeTimer) { clearInterval(_mtimeTimer); _mtimeTimer = null; diagGrigio('controllo fermato'); }
+  if (_mtimeCtrl) { _mtimeCtrl.abort(); _mtimeCtrl = null; diagGrigio('controllo fermato'); }
+  clearTimeout(_mtimeTimer);
+  _mtimeTimer = null;
   _initialMtimes = {};
   _newCodici = new Set();
 }
 
-async function fetchInitialMtimes(cartella) {
+// /tif_mtime che si annulla al cambio timone, o dopo 2 minuti senza risposta
+async function _fetchTifMtime(files, signal) {
+  const ctrl = new AbortController();
+  const annulla = () => ctrl.abort();
+  if (signal.aborted) annulla(); else signal.addEventListener('abort', annulla);
+  const scadenza = setTimeout(annulla, 120000);
+  try {
+    const res = await fetch('/tif_mtime', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ files, scontorni: isTuttiScontorni() }), signal: ctrl.signal
+    });
+    return await res.json();
+  } finally {
+    clearTimeout(scadenza);
+    signal.removeEventListener('abort', annulla);
+  }
+}
+
+async function fetchInitialMtimes(cartella, signal) {
+  if (signal.aborted) return;
   const myNavGen = _navGen;
   const files = currentRows.filter(r => r.codice).map(r => ({ cartella: getCartellaForRow(r) || cartella, codice: r.codice }));
   if (!files.length) return;
   try {
-    const res = await fetch('/tif_mtime', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ files, scontorni: isTuttiScontorni() })
-    });
-    if (myNavGen !== _navGen) return;  // nav cambiata durante fetch, abort
-    const data = await res.json();
-    if (myNavGen !== _navGen) return;
+    const data = await _fetchTifMtime(files, signal);
+    if (signal.aborted || myNavGen !== _navGen) return;  // nav cambiata durante fetch, abort
     _newCodici = new Set(data._new || []);
     const { _new: _, ...mtimes } = data;
     _initialMtimes = mtimes;
     _newCodici.forEach(c => { applyNewBadge(c); applyNewGrey(c); });
-  } catch (e) { diagGrigio(`riferimento fallito: ${e.message}`); }
+  } catch (e) { if (!signal.aborted) diagGrigio(`riferimento fallito: ${e.message}`); }
 }
 
-async function checkMtimes(cartella) {
+async function checkMtimes(cartella, signal) {
   const myNavGen = _navGen;
   const files = currentRows.filter(r => r.codice).map(r => ({ cartella: getCartellaForRow(r) || cartella, codice: r.codice }));
   if (!files.length) return;
   const diagInizio = performance.now();
   if (++_diagGiri % 30 === 0) diagGrigio(`attivo, ${files.length} file, pagina ${document.visibilityState}`);
   try {
-    const res  = await fetch('/tif_mtime', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ files, scontorni: isTuttiScontorni() })
-    });
-    if (myNavGen !== _navGen) return;  // nav cambiata durante fetch, abort
-    const data = await res.json();
-    if (myNavGen !== _navGen) return;
+    const data = await _fetchTifMtime(files, signal);
+    if (signal.aborted || myNavGen !== _navGen) return;  // nav cambiata durante fetch, abort
     const newSet = new Set(data._new || []);
 
     const diagMs = Math.round(performance.now() - diagInizio);
@@ -7443,11 +7557,12 @@ async function checkMtimes(cartella) {
       // Se il file è appena comparso, qlmanage potrebbe non aver ancora generato
       // la miniatura: retry dopo 6s solo se il placeholder è ancora visibile.
       if (appeared) setTimeout(() => {
+        if (signal.aborted) return;   // si è cambiato timone: la cartella non è più quella
         const img2 = document.querySelector(`img.codice-thumb[data-codice="${thumbCodice}"]`);
         if (img2 && img2.src === THUMB_PH) updateSingleThumb(img2, thumbCodice, thumbCartella);
       }, 6000);
     });
-  } catch (e) { diagGrigio(`controllo fallito: ${e.message}`); }
+  } catch (e) { if (!signal.aborted) diagGrigio(`controllo fallito: ${e.message}`); }
 }
 
 function applyNewGrey(codice) {
@@ -8774,9 +8889,9 @@ const CAMPO_LABEL = {
   note:'Note', colore:'Colore',
 };
 
-async function fetchMtime(key) {
+async function fetchMtime(key, signal) {
   try {
-    const r = await fetch(`/api/mtime/${key}${weekParam()}`);
+    const r = await fetch(`/api/mtime/${key}${weekParam()}`, { signal });
     const d = await r.json();
     return d.mtime;
   } catch { return null; }
@@ -8784,7 +8899,15 @@ async function fetchMtime(key) {
 
 function startRemotePolling(key) {
   stopRemotePolling();
+  let inCorso = 0;   // ora di partenza: il controllo successivo aspetta la fine (al massimo 2 minuti)
   _remoteTimer = setInterval(async () => {
+    if (Date.now() - inCorso < 120000) return;
+    const mio = inCorso = Date.now();
+    try { await _controllaModificheColleghi(key); } finally { if (inCorso === mio) inCorso = 0; }
+  }, 8000);
+}
+
+async function _controllaModificheColleghi(key) {
     const myNavGen = _navGen;
     const mtime = await fetchMtime(key);
     if (!mtime) return;                                          // file ancora inesistente
@@ -8804,7 +8927,6 @@ function startRemotePolling(key) {
         _ackedMtime = mtime; // salvataggio senza differenze visibili
       }
     } catch {}
-  }, 8000);
 }
 
 function stopRemotePolling() {
@@ -8886,7 +9008,23 @@ function rcIgnore() {
 }
 
 // ── Conteggi welcome ──────────────────────────────────────────────────────────
-async function aggiornaConteggiWelcome() {
+// Se un aggiornamento è già in corso non se ne accoda un altro: dopo un salvataggio
+// (rifai = true) se ne fa uno solo in più appena quello in corso è finito.
+let _conteggiInCorso = 0;   // ora di partenza; dopo 2 minuti senza risposta si riparte
+let _conteggiRifai   = false;
+async function aggiornaConteggiWelcome(rifai = true) {
+  if (Date.now() - _conteggiInCorso < 120000) { if (rifai) _conteggiRifai = true; return; }
+  const mio = _conteggiInCorso = Date.now();
+  try { await _aggiornaConteggiWelcome(); }
+  finally {
+    if (_conteggiInCorso === mio) {
+      _conteggiInCorso = 0;
+      if (_conteggiRifai) { _conteggiRifai = false; aggiornaConteggiWelcome(); }
+    }
+  }
+}
+
+async function _aggiornaConteggiWelcome() {
   try {
     // Fetch globale per card welcome e nav badge (sempre settimana in lavorazione)
     const res       = await fetch('/api/list');
@@ -9535,7 +9673,12 @@ async function restoreNavState() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 aggiornaConteggiWelcome();
-setInterval(aggiornaConteggiWelcome, 5000);
+setInterval(() => { if (!document.hidden) aggiornaConteggiWelcome(false); }, 5000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  aggiornaConteggiWelcome(false);
+  if (_mtimeTimer) { clearTimeout(_mtimeTimer); _mtimeGiro(); }   // tornati sulla pagina: controllo foto subito
+});
 initRuolo().then(restoreNavState);
 </script>
 </body>

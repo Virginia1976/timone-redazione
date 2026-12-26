@@ -1824,7 +1824,7 @@ def api_prjdia_proposte():
                                    if _anno_film(f) is not None and abs(_anno_film(f) - a_r) <= 1]
     # Serie o film? Decide il tipo della riga (Film/Telefilm/Soap) oppure, in Avanzata e
     # Titolo, il tipo della scheda PRJDIA della foto (Serie Tv, Fiction, Miniserie,
-    # Telefilm, Soap Opera; schede cinema = film). Serie/film: niente limite di anno e,
+    # Telefilm, Soap Opera, Situation Comedy; schede cinema = film). Serie/film: niente limite di anno e,
     # se la riga ha la stagione, SOLO foto di quella stagione. Tutto il resto
     # (Attualità, Show…): la stagione della riga si ignora e vale il limite di anno.
     riga_serie = tipo.lower() in _PRJDIA_SENZA_LIMITE_ANNO
@@ -1840,7 +1840,7 @@ def api_prjdia_proposte():
         if f.get('idevento') in film_schede:
             return True
         t = (tipi_schede.get(f.get('idevento')) or '').lower()
-        return any(k in t for k in ('serie', 'fiction', 'telefilm', 'soap'))
+        return any(k in t for k in ('serie', 'fiction', 'telefilm', 'soap', 'situation comedy', 'sitcom'))
 
     def _tieni(f):
         anno_f = _prjdia_anno_foto(f, anni_schede)

@@ -6649,6 +6649,11 @@ function chiediConfermaCanvas(codice, p) {
   });
 }
 
+// Stagione per i nomi dei file in archivio: mai per i film (nemmeno se è rimasta scritta nella riga).
+function _stagioneRiga(row) {
+  return row.tipo === 'Film' ? '' : (row.stagione || '');
+}
+
 async function salvaSuCanvas(row, tipo) {
   const cartella = getCartellaArchivio();
   if (!cartella) { showStatus('Seleziona la cartella archivio', 'warn'); return; }
@@ -6660,7 +6665,7 @@ async function salvaSuCanvas(row, tipo) {
     codice:           row.codice      || '',
     titolo:           row.titolo      || '',
     personaggio:      row.personaggio || '',
-    stagione:         row.stagione    || '',
+    stagione:         _stagioneRiga(row),
     anno:             row.anno        || '',
     tipoProgramma:    row.tipo        || '',
     tipo,
@@ -6815,7 +6820,7 @@ async function salvaCanvasRigheEspanse(parte, groupField, tipo) {
         codice:           row.codice      || '',
         titolo:           row.titolo      || '',
         personaggio:      row.personaggio || '',
-        stagione:         row.stagione    || '',
+        stagione:         _stagioneRiga(row),
         anno:             row.anno        || '',
         tipoProgramma:    row.tipo        || '',
         tipo,
@@ -7174,7 +7179,7 @@ async function _startWatcher() {
         cartellaArchivio: cartella,
         tipo,
         exportFolder,
-        righe: currentRows.filter(r => r.codice).map(r => ({ codice: r.codice, titolo: r.titolo || '', personaggio: r.personaggio || '', tipo: r.tipo || '', anno: r.anno || '', stagione: r.stagione || '' })),
+        righe: currentRows.filter(r => r.codice).map(r => ({ codice: r.codice, titolo: r.titolo || '', personaggio: r.personaggio || '', tipo: r.tipo || '', anno: r.anno || '', stagione: _stagioneRiga(r) })),
       }),
     });
     const data = await resp.json();
@@ -8190,7 +8195,10 @@ function _palCompila(row, p, soloVuoti = false) {
   const scritti = {};
   const metti = (k, v) => { if (v && (!soloVuoti || !(row[k] || '').trim())) { row[k] = v; scritti[k] = v; } };
   if (!soloVuoti) { row.titolo = p.titolo; row.tipo = isFilm ? 'Film' : 'Programma TV'; }
-  if (isFilm) metti('anno', /^\d{4}$/.test(p.stagione) ? p.stagione : '');
+  if (isFilm) {
+    metti('anno', /^\d{4}$/.test(p.stagione) ? p.stagione : '');
+    if (row.tipo === 'Film') row.stagione = '';   // i film non hanno stagione
+  }
   else { const st = (String(p.stagione || '').match(/(\d+)/) || [])[1] || ''; metti('stagione', /^(19|20)\d\d$/.test(st) ? '' : st); }
   _palEpisodioTrama(row, p, scritti);
   return scritti;
@@ -8459,7 +8467,10 @@ function applyAc(item) {
 
   // Stagione
   const tdStag = _acTr.querySelector('[data-key="stagione"]');
-  if (tdStag && item.edizione) {
+  if (_acRow.tipo === 'Film') {   // i film non hanno stagione, anche se TV Menu la manda
+    if (tdStag) tdStag.textContent = '';
+    _acRow.stagione = '';
+  } else if (tdStag && item.edizione) {
     const m = String(item.edizione).match(/(\d+)/);
     if (m) { tdStag.textContent = m[1]; _acRow.stagione = m[1]; }
   }

@@ -5587,7 +5587,7 @@ function buildRow(row, i, tbody, colsOverride) {
     // Aggiorna la mini-strip corrispondente senza re-render
     const card = tr.closest('.channel-card');
     if (card) {
-      const allTrs = [...card.querySelectorAll('tbody tr')];
+      const allTrs = _righePrincipali(card);
       const idx    = allTrs.indexOf(tr);
       const strip  = card.querySelectorAll('.ch-strip')[idx];
       if (strip) strip.className = 'ch-strip ' + (next === 'giallo' ? 'strip-giallo' : next === 'grigio' ? 'strip-grigio' : next === 'blu' ? 'strip-blu' : next === 'rosso' ? 'strip-rosso' : 'strip-vuota');
@@ -6009,13 +6009,14 @@ function buildChannelGroupView(container, groupField = 'canale') {
       else expandedChannels.add(group.val);
       card.classList.toggle('expanded');
       // Risincronizza colori righe e mini-strip dai dati
-      const allTrs = [...card.querySelectorAll('tbody tr')];
+      const allTrs = _righePrincipali(card);
       const allStrips = [...card.querySelectorAll('.ch-strip')];
       group.rows.forEach((row, idx) => {
         const tr = allTrs[idx];
         if (tr) {
           tr.className = tr.className.replace(/\brow-\w+\b/g, '').trim();
           if (row.colore) tr.classList.add(`row-${row.colore}`);
+          _coloraFigli(tr, row);
         }
         const strip = allStrips[idx];
         if (strip) strip.className = 'ch-strip ' + (row.nascosta ? 'strip-nascosta' : row.colore === 'giallo' ? 'strip-giallo' : row.colore === 'grigio' ? 'strip-grigio' : row.colore === 'blu' ? 'strip-blu' : row.colore === 'rosso' ? 'strip-rosso' : 'strip-vuota');
@@ -6136,6 +6137,18 @@ function esportaTimone() {
 }
 
 // ── Colore riga ───────────────────────────────────────────────────────────────
+// Righe del timone in una card, senza gli episodi che seguono e i suggerimenti
+// (così la posizione corrisponde a quella delle righe e delle mini-strip)
+function _righePrincipali(card) {
+  return [...card.querySelectorAll('tbody tr:not(.row-figlio):not(.row-b2b-sugg)')];
+}
+// Gli episodi che seguono hanno sempre il colore della riga principale
+function _coloraFigli(tr, row) {
+  tr.parentElement?.querySelectorAll('tr.row-figlio').forEach(f => {
+    if (f.dataset.padre === String(row.id)) f.className = 'row-figlio' + (row.colore ? ` row-${row.colore}` : '');
+  });
+}
+
 function setRowColor(tr, row, color) {
   if (color !== 'copiato' && row.pal_proposta) {
     if (!row.pal) {
@@ -6148,6 +6161,7 @@ function setRowColor(tr, row, color) {
   row.colore = color;
   tr.className = tr.className.replace(/\brow-\w+\b/g, '').trim();
   if (color) tr.classList.add(`row-${color}`);
+  _coloraFigli(tr, row);
   if (_palSett) aggiornaSegnaliPalinsesto();
   // Il CSS aggiorna automaticamente il dot tramite tr.row-* > .color-dot
 }

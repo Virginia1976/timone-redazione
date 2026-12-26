@@ -3776,12 +3776,17 @@ let _archiveWeek     = null;   // {week_id,dal,al} della settimana archivio aper
 let _saveTimer       = null;
 let _isSaving        = false;
 let _lastSavedRows   = null;
+// Da dove vengono le righe in memoria: { key, week }. Si imposta solo quando le righe
+// vengono caricate. I salvataggi usano questa, MAI il giorno selezionato al momento: durante
+// un cambio giorno lo schermo ha ancora le righe vecchie. null = niente da salvare.
+let _rowsDest        = null;
 let _loadGen         = 0;   // incrementato ad ogni caricaTimone; previene race condition su navigazione rapida
 let _navGen          = 0;   // incrementato ad ogni cambio timone/giorno; guard per callback async orfani
 let savedCounts      = {};   // chiave → conteggio righe
 let expandedChannels   = new Set(); // canali espansi nella vista a card
 let _coverRows       = [];
 let _coverDirty      = false;
+let _coverDest       = null;   // come _rowsDest, per il pannello Cover
 let _coverSaveTimer  = null;
 let _coverOpen       = true;
 
@@ -4014,6 +4019,9 @@ async function openArchiveTimone(timone, weekId, dal, al, giorno, chiusa = true)
   const meta = TIMONI_META[timone];
   const key  = (meta.tipo === 'tv' && giorno) ? `${timone}_${giorno}` : timone;
 
+  const myGen = ++_loadGen;   // annulla un caricamento ancora in corso
+  _navGen++;
+  clearTimeout(_saveTimer);
   isArchiveView = true;
   _archiveWeek  = { week_id: weekId, dal, al };
   currentTimone = timone;
@@ -4026,13 +4034,22 @@ async function openArchiveTimone(timone, weekId, dal, al, giorno, chiusa = true)
   if (meta.tipo === 'tv' && giorno) updateDayBar(timone, giorno);
   else hideDayBar();
 
+  const dest = { key, week: weekParam() };
+  let data;
   try {
     const res = await fetch(`/api/archive/load/${weekId}/${key}`, { cache: 'no-store' });
-    const data = await res.json();
-    currentRows = applyTemplate(key, data.rows || []);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+    if (!Array.isArray(data?.rows)) throw new Error('rows mancante');
   } catch {
-    currentRows = applyTemplate(key, []);
+    if (myGen !== _loadGen) return;
+    showStatus('Caricamento fallito — ricarica la pagina (Cmd+R)', 'error');
+    return;
   }
+  if (myGen !== _loadGen) return;
+  _salvaPrimaDiCambiare(dest);
+  currentRows = applyTemplate(key, data.rows);
+  _rowsDest   = dest;
   _lastSavedRows = JSON.parse(JSON.stringify(currentRows.filter(r => !r._separator)));
 
   document.getElementById('welcome').style.display        = 'none';
@@ -4140,6 +4157,7 @@ async function openTimoneHome(timone) {
   stopRemotePolling();
   hideDiffPanel();
   currentRows    = [];
+  _rowsDest      = null;
   _lastSavedRows = null;
   _ackedMtime    = null;
 
@@ -4640,14 +4658,19 @@ async function loadCoverPanel() {
   const panel = document.getElementById('coverInlinePanel');
   if (!hasCoverPanel(currentTimone)) { panel.style.display = 'none'; return; }
   panel.style.display = '';
-  const key = `${currentTimone}_cover`;
+  const timone = currentTimone;
+  const dest   = { key: `${timone}_cover`, week: weekParam() };
+  let rows = null;
   try {
-    const res = await fetch(`/api/load/${key}${weekParam()}`);
+    const res = await fetch(`/api/load/${dest.key}${dest.week}`);
     const data = await res.json();
-    _coverRows = applyCoverTemplate(currentTimone, data.rows || []);
-  } catch {
-    _coverRows = applyCoverTemplate(currentTimone, []);
-  }
+    if (res.ok && Array.isArray(data?.rows)) rows = data.rows;
+  } catch {}
+  if (currentTimone !== timone || weekParam() !== dest.week) return;   // nel frattempo si è cambiato timone
+  if (_coverDirty && _coverDest && (_coverDest.key !== dest.key || _coverDest.week !== dest.week)) saveCoverPanel(true);
+  _coverRows = applyCoverTemplate(timone, rows || []);
+  _coverDest = rows ? dest : null;   // caricamento fallito: non salvare righe vuote sopra quelle vere
+  if (!rows) showStatus('Cover non caricata — ricarica la pagina (Cmd+R)', 'error');
   renderCoverPanel();
 }
 
@@ -4718,12 +4741,12 @@ function renderCoverPanel() {
 }
 
 async function saveCoverPanel(silent = false) {
-  if (!hasCoverPanel(currentTimone)) return;
-  const key = `${currentTimone}_cover`;
+  const dest = _coverDest;
+  if (!dest) return;
   clearTimeout(_coverSaveTimer);
   try {
     const nonSep = _coverRows.filter(r => !r._separator);
-    await fetch(`/api/save/${key}${weekParam()}`, {
+    await fetch(`/api/save/${dest.key}${dest.week}`, {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ rows: nonSep })
     });
@@ -4763,9 +4786,10 @@ async function caricaTimone() {
     _localWeekOverride = false;
   }
 
+  const dest = { key, week: weekParam() };
   let data;
   try {
-    const res = await fetch(`/api/load/${key}${weekParam()}`);
+    const res = await fetch(`/api/load/${key}${dest.week}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {
@@ -4780,7 +4804,9 @@ async function caricaTimone() {
     showStatus('Caricamento fallito — ricarica la pagina (Cmd+R)', 'error');
     return;
   }
+  _salvaPrimaDiCambiare(dest);
   currentRows = _applicaPrec(applyTemplate(key, data.rows), data.prec);
+  _rowsDest   = dest;
   _lastSavedRows = JSON.parse(JSON.stringify(currentRows.filter(r => !r._separator)));
 
   _ackedMtime = await fetchMtime(key);
@@ -4810,23 +4836,35 @@ async function caricaTimone() {
   avviaControlloPalinsesti();
 }
 
-async function salvaTimone(silent = false, _keyOverride = null, _rowsOverride = null) {
-  const key = _keyOverride || storageKey();
-  if (!key) return;
-  clearTimeout(_saveTimer);
+// Modifiche fatte sulle righe vecchie mentre si caricava il giorno nuovo:
+// partono verso il LORO giorno prima che le righe vengano sostituite.
+function _salvaPrimaDiCambiare(dest) {
+  if (!isDirty || _isSaving || !_rowsDest) return;
+  if (_rowsDest.key === dest.key && _rowsDest.week === dest.week) return;
+  autoSave();
+}
+
+async function salvaTimone(silent = false, _destOverride = null, _rowsOverride = null) {
+  const dest = _destOverride || _rowsDest;
+  if (!dest) return;
+  if (dest === _rowsDest) clearTimeout(_saveTimer);
   try {
     const nonSep = _rowsOverride ?? currentRows.filter(r => !r._separator);
     // copia PRIMA dell'invio: se una riga cambia mentre si aspetta il server
     // (es. auto-grigio), la modifica non deve risultare già salvata
     const sentJson = JSON.stringify(nonSep);
-    const res  = await fetch(`/api/save/${key}${weekParam()}`, {
+    const res  = await fetch(`/api/save/${dest.key}${dest.week}`, {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ rows: nonSep })
     });
     const data = await res.json();
-    _lastSavedRows = JSON.parse(sentJson);
-    if (JSON.stringify(nonSep) === sentJson) setDirty(false); else scheduleSave();
-    _ackedMtime = data.mtime ?? await fetchMtime(key);
+    if (!res.ok || data.error) { showStatus(data.error || 'Errore salvataggio', 'error'); return; }
+    if (dest === _rowsDest) {   // altrimenti sullo schermo c'è già un altro giorno: non toccarne lo stato
+      _lastSavedRows = JSON.parse(sentJson);
+      if (JSON.stringify(nonSep) === sentJson) setDirty(false); else scheduleSave();
+      const mtime = data.mtime ?? await fetchMtime(dest.key);
+      if (dest === _rowsDest) _ackedMtime = mtime;
+    }
     if (!silent) showStatus('Salvato ✓', 'success');
     aggiornaConteggiWelcome();
   } catch (e) {
@@ -4841,13 +4879,11 @@ function scheduleSave() {
 
 async function autoSave() {
   if (_isSaving) { scheduleSave(); return; }
-  const myNavGen = _navGen;
-  const key = storageKey();
-  if (!key) return;
+  const dest = _rowsDest;
+  if (!dest) return;
   clearTimeout(_saveTimer);
   if (_coverDirty) saveCoverPanel(true);
   const nonSep = currentRows.filter(r => !r._separator);
-  if (myNavGen !== _navGen) return;  // nav cambiata prima di salvare, abort
   _isSaving = true;
   try {
     if (_lastSavedRows !== null && canUsePatch(nonSep)) {
@@ -4855,21 +4891,22 @@ async function autoSave() {
       if (Object.keys(patches).length === 0) { setDirty(false); return; }
       const sentJson = JSON.stringify(nonSep);  // vedi salvaTimone
       try {
-        const res  = await fetch(`/api/patch/${key}${weekParam()}`, {
+        const res  = await fetch(`/api/patch/${dest.key}${dest.week}`, {
           method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({ patches })
         });
         const data = await res.json();
-        if (data.error) { showStatus('Errore salvataggio', 'error'); return; }
+        if (data.error) { showStatus(data.error, 'error'); return; }
         // Se il server non ha trovato righe (file vuoto/corrotto), ripiega su salvataggio completo
-        if ((data.applied ?? 1) === 0) { await salvaTimone(true, key, nonSep); return; }
+        if ((data.applied ?? 1) === 0) { await salvaTimone(true, dest, nonSep); return; }
+        if (dest !== _rowsDest) { aggiornaConteggiWelcome(); return; }  // sullo schermo c'è già un altro giorno
         _lastSavedRows = JSON.parse(sentJson);
         if (JSON.stringify(nonSep) === sentJson) setDirty(false); else scheduleSave();
         _ackedMtime = data.mtime;
         aggiornaConteggiWelcome();
       } catch { showStatus('Errore salvataggio', 'error'); }
     } else {
-      await salvaTimone(true, key, nonSep);
+      await salvaTimone(true, dest, nonSep);
     }
   } finally {
     _isSaving = false;

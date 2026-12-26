@@ -464,6 +464,31 @@ def _is_global_week_chiusa(timone: str) -> bool:
     return get_week_meta(timone).get('chiusa', False)
 
 
+_MSG_VUOTO    = 'Salvataggio bloccato: le righe risultano vuote. Ricarica la pagina (Cmd+R)'
+_MSG_NON_LETTO = 'Il server è lento: modifica non salvata, riprova tra poco'
+
+def _righe_salvate(path: pathlib.Path) -> list:
+    """Righe già nel file. Se il file esiste ma il disco non risponde solleva OSError:
+    chi salva deve fermarsi, mai trattarlo come un timone vuoto."""
+    try:
+        testo = path.read_text('utf-8')
+    except FileNotFoundError:
+        return []
+    try:
+        rows = json.loads(testo).get('rows', [])
+    except (ValueError, AttributeError):
+        return []   # contenuto rovinato: un salvataggio completo lo ripara
+    return rows if isinstance(rows, list) else []
+
+def _svuoterebbe(vecchie: list, nuove) -> bool:
+    """True se il salvataggio cancellerebbe un timone pieno: zero righe, oppure
+    nessuna riga compilata quando nel file ce ne sono almeno 5."""
+    if not isinstance(nuove, list) or not nuove:
+        return bool(vecchie)
+    return (_riassunto_righe(vecchie)['compilate'] >= 5
+            and _riassunto_righe(nuove)['compilate'] == 0)
+
+
 @app.route('/api/save/<key>', methods=['POST'])
 def save(key):
     if _sola_lettura(): return jsonify({'error': 'Accesso in sola lettura'}), 403
@@ -475,6 +500,14 @@ def save(key):
     data = request.get_json(force=True, silent=True) or {}
     d    = resolve_week_dir(timone) if timone else DATA_DIR
     path = d / f'{key}.json'
+    try:
+        vecchie = _righe_salvate(path)
+    except OSError as e:
+        print(f'[SALVA] {path.parent.name}/{key} non leggibile, salvataggio rifiutato: {e}')
+        return jsonify({'error': _MSG_NON_LETTO}), 503
+    if _svuoterebbe(vecchie, data.get('rows')):
+        print(f'[SALVA] {path.parent.name}/{key} bloccato: righe vuote sopra {len(vecchie)} righe')
+        return jsonify({'error': _MSG_VUOTO, 'vuoto': True}), 409
     _atomic_write(path, json.dumps(data, ensure_ascii=False, indent=2))
     return jsonify({'ok': True, 'mtime': path.stat().st_mtime})
 
@@ -495,6 +528,9 @@ def patch_rows(key):
     path = d / f'{key}.json'
     try:
         existing = json.loads(path.read_text('utf-8')) if path.exists() else {'rows': []}
+    except OSError as e:
+        print(f'[SALVA] {path.parent.name}/{key} non leggibile, modifica rifiutata: {e}')
+        return jsonify({'error': _MSG_NON_LETTO}), 503
     except Exception:
         existing = {'rows': []}
     rows = existing.get('rows', [])
@@ -504,6 +540,8 @@ def patch_rows(key):
         if row is not None:
             row.update(fields)
             applied += 1
+    if not applied:   # niente da scrivere: la pagina ripiega sul salvataggio completo
+        return jsonify({'ok': True, 'mtime': path.stat().st_mtime if path.exists() else None, 'applied': 0})
     _atomic_write(path, json.dumps(existing, ensure_ascii=False, indent=2))
     return jsonify({'ok': True, 'mtime': path.stat().st_mtime, 'applied': applied})
 
@@ -530,6 +568,9 @@ def update_rows(key):
     path = d / f'{key}.json'
     try:
         existing = json.loads(path.read_text('utf-8')) if path.exists() else {'rows': []}
+    except OSError as e:
+        print(f'[SALVA] {path.parent.name}/{key} non leggibile, modifica rifiutata: {e}')
+        return jsonify({'error': _MSG_NON_LETTO}), 503
     except Exception:
         existing = {'rows': []}
     rows     = existing.get('rows', [])

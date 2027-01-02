@@ -6264,7 +6264,7 @@ const INFOTV_BASE = 'https://www.infotv.it/prjdia/ricerca';
 
 function _googleImgUrl(row) {
   const q = (row.personaggio || row.titolo || '').trim();
-  return q ? `https://www.google.com/search?q=${encodeURIComponent(q + ' 2026')}&tbs=qdr:y&tbm=isch` : null;
+  return q ? `https://www.google.com/search?q=${encodeURIComponent(q + ' ' + new Date().getFullYear())}&tbs=qdr:y&tbm=isch` : null;
 }
 function _infotvNomeUrl(row) {
   const nome = (row.personaggio || '').trim();
